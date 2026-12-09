@@ -43,8 +43,8 @@ class _PostCardSkeletonState extends State<PostCardSkeleton>
         }
 
         return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(16),
@@ -83,8 +83,8 @@ class _PostCardSkeletonState extends State<PostCardSkeleton>
               box(double.infinity, 12),
               const SizedBox(height: 6),
               box(200, 12),
-              const SizedBox(height: 14),
-              box(double.infinity, 140, 12),
+              const SizedBox(height: 10),
+              box(double.infinity, 160, 14),
             ],
           ),
         );

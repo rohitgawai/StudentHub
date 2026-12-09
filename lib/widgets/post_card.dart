@@ -18,8 +18,8 @@ import 'post_image_zoom_modal.dart';
 import '../screens/user_profile_screen.dart';
 
 /// A post card that stays decoupled from the data service, owning the
-/// micro-interactions: press-lift, animated save/like/congratulate, Instagram-style
-/// aspect ratio images, distinct category designs, and type-aware smart action bars.
+/// micro-interactions: press-lift, animated save/like/congratulate, balanced
+/// campus-feed aspect ratio images, distinct category designs, and type-aware smart action bars.
 class PostCard extends StatefulWidget {
   final PostModel post;
   final AppConfig config;
@@ -124,7 +124,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
           curve: Curves.easeOut,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 130),
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             decoration: BoxDecoration(
               color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(20),
@@ -173,7 +173,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                   _buildCategoryBannerStrip(post, categoryColor),
 
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -347,7 +347,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const SizedBox(height: 12),
+                                  const SizedBox(height: 10),
                                   _GalleryCarousel(images: validGallery),
                                 ],
                               );
@@ -355,7 +355,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const SizedBox(height: 12),
+                                  const SizedBox(height: 10),
                                   GestureDetector(
                                     onTap: () => showPostImageZoomModal(
                                       context,
@@ -365,59 +365,68 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                       authorName: post.authorName,
                                       department: post.department,
                                     ),
-                                    child: AspectRatio(
-                                      aspectRatio: 1.15,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(16),
-                                          color: const Color(0xFFF1F5F9),
-                                        ),
-                                        clipBehavior: Clip.antiAlias,
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            AppImage(
-                                              source: post.imageUrl!,
-                                              height: double.infinity,
-                                              width: double.infinity,
-                                              fit: BoxFit.cover,
+                                    child: LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        final mediaHeight = math.min(
+                                          constraints.maxWidth / (16 / 10),
+                                          220.0,
+                                        );
+                                        return SizedBox(
+                                          width: double.infinity,
+                                          height: mediaHeight,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              borderRadius: BorderRadius.circular(14),
+                                              color: const Color(0xFFF1F5F9),
                                             ),
-                                            Positioned(
-                                              right: 10,
-                                              bottom: 10,
-                                              child: Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 4,
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                AppImage(
+                                                  source: post.imageUrl!,
+                                                  height: double.infinity,
+                                                  width: double.infinity,
+                                                  fit: BoxFit.cover,
                                                 ),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.black.withValues(alpha: 0.55),
-                                                  borderRadius: BorderRadius.circular(12),
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: const [
-                                                    Icon(
-                                                      Icons.zoom_in_rounded,
-                                                      size: 13,
-                                                      color: Colors.white,
+                                                Positioned(
+                                                  right: 10,
+                                                  bottom: 10,
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4,
                                                     ),
-                                                    SizedBox(width: 4),
-                                                    Text(
-                                                      'Zoom',
-                                                      style: TextStyle(
-                                                        color: Colors.white,
-                                                        fontSize: 10.5,
-                                                        fontWeight: FontWeight.w600,
-                                                      ),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.black.withValues(alpha: 0.55),
+                                                      borderRadius: BorderRadius.circular(12),
                                                     ),
-                                                  ],
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: const [
+                                                        Icon(
+                                                          Icons.zoom_in_rounded,
+                                                          size: 13,
+                                                          color: Colors.white,
+                                                        ),
+                                                        SizedBox(width: 4),
+                                                        Text(
+                                                          'Zoom',
+                                                          style: TextStyle(
+                                                            color: Colors.white,
+                                                            fontSize: 10.5,
+                                                            fontWeight: FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
                                                 ),
-                                              ),
+                                              ],
                                             ),
-                                          ],
-                                        ),
-                                      ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
                                 ],
@@ -429,13 +438,13 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
 
                         // Event & Workshop Details Box
                         if (post.isEvent) ...[
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           _buildEventDetailsBox(post, categoryColor, isDark),
                         ],
 
                         // Modern PDF Attachment Tile
                         if (post.attachments.isNotEmpty) ...[
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           ...post.attachments.map(
                             (att) => InkWell(
                               onTap: () {
@@ -445,18 +454,18 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                       PdfViewerModal(attachment: att),
                                 );
                               },
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(12),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
+                                  horizontal: 12,
+                                  vertical: 8,
                                 ),
                                 margin: const EdgeInsets.only(bottom: 6),
                                 decoration: BoxDecoration(
                                   color: isDark
                                       ? const Color(0xFF0A0A0A)
                                       : const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: isDark
                                         ? const Color(0xFF262626)
@@ -466,15 +475,15 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                 child: Row(
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.all(8),
+                                      padding: const EdgeInsets.all(6),
                                       decoration: BoxDecoration(
                                         color: Colors.red.shade900.withValues(alpha: isDark ? 0.3 : 0.1),
-                                        borderRadius: BorderRadius.circular(10),
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: const Icon(
                                         Icons.picture_as_pdf_rounded,
                                         color: Colors.redAccent,
-                                        size: 20,
+                                        size: 18,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -531,40 +540,111 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                         // their link through the Register button instead.
                         if (post.links.isNotEmpty &&
                             (!_isEvent || post.form != null)) ...[
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final link in post.links)
-                                ActionChip(
-                                  avatar: Icon(
-                                    Icons.open_in_new_rounded,
-                                    size: 14,
-                                    color: categoryColor,
-                                  ),
-                                  label: Text(
-                                    link.label.isEmpty
-                                        ? 'Open link'
-                                        : link.label,
-                                    style: const TextStyle(fontSize: 11.5),
-                                  ),
-                                  side: BorderSide(
-                                    color: categoryColor.withValues(
-                                      alpha: 0.4,
+                          const SizedBox(height: 10),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF0A0A0A)
+                                  : categoryColor.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF262626)
+                                    : categoryColor.withValues(alpha: 0.22),
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < post.links.length; i++) ...[
+                                  if (i > 0)
+                                    Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      color: isDark
+                                          ? const Color(0xFF262626)
+                                          : categoryColor.withValues(alpha: 0.14),
                                     ),
+                                  Builder(
+                                    builder: (context) {
+                                      final link = post.links[i];
+                                      final host = Uri.tryParse(link.url)?.host ?? '';
+                                      final cleanHost = host.startsWith('www.')
+                                          ? host.substring(4)
+                                          : host;
+                                      return InkWell(
+                                        onTap: () => openExternalLink(context, link.url),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.all(5),
+                                                decoration: BoxDecoration(
+                                                  color: categoryColor.withValues(
+                                                    alpha: isDark ? 0.2 : 0.12,
+                                                  ),
+                                                  borderRadius: BorderRadius.circular(7),
+                                                ),
+                                                child: Icon(
+                                                  Icons.link_rounded,
+                                                  size: 15,
+                                                  color: categoryColor,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      link.label.isEmpty
+                                                          ? 'Open link'
+                                                          : link.label,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: isDark
+                                                            ? Colors.white
+                                                            : const Color(0xFF0F172A),
+                                                      ),
+                                                    ),
+                                                    if (cleanHost.isNotEmpty)
+                                                      Text(
+                                                        cleanHost,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 10,
+                                                          color: isDark
+                                                              ? const Color(0xFF94A3B8)
+                                                              : const Color(0xFF64748B),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Icon(
+                                                Icons.open_in_new_rounded,
+                                                size: 14,
+                                                color: categoryColor,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
-                                  backgroundColor: categoryColor.withValues(
-                                    alpha: isDark ? 0.15 : 0.08,
-                                  ),
-                                  labelStyle: TextStyle(
-                                    color: categoryColor,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                  onPressed: () =>
-                                      openExternalLink(context, link.url),
-                                ),
-                            ],
+                                ],
+                              ],
+                            ),
                           ),
                         ],
 
@@ -666,7 +746,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                           ),
                         ],
 
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         const Divider(height: 1),
                         const SizedBox(height: 6),
 
@@ -751,7 +831,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
     final count = post.currentRegistrations;
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF0A0A0A) : const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(16),
@@ -1141,39 +1221,40 @@ class _ExpandableDescriptionState extends State<_ExpandableDescription> {
     final isLong = widget.text.length > 140;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AnimatedCrossFade(
-          duration: const Duration(milliseconds: 180),
-          crossFadeState: _expanded || !isLong
-              ? CrossFadeState.showSecond
-              : CrossFadeState.showFirst,
-          firstChild: Text(
-            widget.text,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13.0,
-              color: isDark ? const Color(0xFFE4E4E7) : const Color(0xFF334155),
-              fontWeight: FontWeight.w400,
-              height: 1.35,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: isLong ? () => setState(() => _expanded = !_expanded) : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 180),
+            crossFadeState: _expanded || !isLong
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: Text(
+              widget.text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.0,
+                color: isDark ? const Color(0xFFE4E4E7) : const Color(0xFF334155),
+                fontWeight: FontWeight.w400,
+                height: 1.35,
+              ),
+            ),
+            secondChild: Text(
+              widget.text,
+              style: TextStyle(
+                fontSize: 13.0,
+                color: isDark ? const Color(0xFFE4E4E7) : const Color(0xFF334155),
+                fontWeight: FontWeight.w400,
+                height: 1.35,
+              ),
             ),
           ),
-          secondChild: Text(
-            widget.text,
-            style: TextStyle(
-              fontSize: 13.0,
-              color: isDark ? const Color(0xFFE4E4E7) : const Color(0xFF334155),
-              fontWeight: FontWeight.w400,
-              height: 1.35,
-            ),
-          ),
-        ),
-        if (isLong)
-          GestureDetector(
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Padding(
+          if (isLong)
+            Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 _expanded ? 'Show less' : 'Read more',
@@ -1184,13 +1265,13 @@ class _ExpandableDescriptionState extends State<_ExpandableDescription> {
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Instagram square aspect ratio swipeable slider for gallery posts.
+/// Balanced 4:3 swipeable slider for gallery posts.
 class _GalleryCarousel extends StatefulWidget {
   final List<String> images;
 
@@ -1222,19 +1303,28 @@ class _GalleryCarouselState extends State<_GalleryCarousel> {
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
-            AspectRatio(
-              aspectRatio: 1.05, // Instagram square photo aspect ratio
-              child: PageView.builder(
-                controller: _controller,
-                itemCount: images.length,
-                onPageChanged: (i) => setState(() => _current = i),
-                itemBuilder: (context, index) => AppImage(
-                  source: images[index],
-                  height: double.infinity,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final galleryHeight = math.min(
+                  constraints.maxWidth / (4 / 3),
+                  255.0,
+                );
+                return SizedBox(
                   width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
-              ),
+                  height: galleryHeight,
+                  child: PageView.builder(
+                    controller: _controller,
+                    itemCount: images.length,
+                    onPageChanged: (i) => setState(() => _current = i),
+                    itemBuilder: (context, index) => AppImage(
+                      source: images[index],
+                      height: double.infinity,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                );
+              },
             ),
             if (images.length > 1)
               Padding(
