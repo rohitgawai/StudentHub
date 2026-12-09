@@ -653,6 +653,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   orElse: () => null,
                                 )
                             : null;
+                        final isSelfLiveNotif = post != null &&
+                            n.category != NotificationCategory.personal &&
+                            (post.authorId == dataService.currentUser.id ||
+                                n.title.toLowerCase().contains('is live'));
                         final firstImage = post != null
                             ? ((post.imageUrl != null && post.imageUrl!.isNotEmpty)
                                 ? post.imageUrl!
@@ -780,9 +784,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                   ),
                                                   const SizedBox(width: 4),
                                                   Text(
-                                                    post.isEvent
-                                                        ? 'EVENT'
-                                                        : post.category.displayName.toUpperCase(),
+                                                    isSelfLiveNotif
+                                                        ? (post.category == PostCategory.workshop
+                                                            ? 'WORKSHOP LIVE'
+                                                            : post.isEvent
+                                                                ? 'EVENT LIVE'
+                                                                : post.category == PostCategory.gallery
+                                                                    ? 'GALLERY LIVE'
+                                                                    : 'POST LIVE')
+                                                        : (post.isEvent
+                                                            ? 'EVENT'
+                                                            : post.category.displayName.toUpperCase()),
                                                     style: TextStyle(
                                                       fontSize: 9.5,
                                                       fontWeight: FontWeight.w800,
@@ -795,7 +807,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                 ],
                                               ),
                                             ),
-                                            if (post.authorName.isNotEmpty) ...[
+                                            if (isSelfLiveNotif) ...[
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  'Published by you',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isDark ? Colors.green.shade300 : Colors.green.shade700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ] else if (post.authorName.isNotEmpty) ...[
                                               const SizedBox(width: 6),
                                               Expanded(
                                                 child: Text(
@@ -820,7 +846,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              post != null ? post.title : n.title,
+                                              isSelfLiveNotif
+                                                  ? n.title
+                                                  : (post != null ? post.title : n.title),
                                               style: TextStyle(
                                                 fontWeight: isUnread
                                                     ? FontWeight.w800
@@ -847,9 +875,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        post != null && post.description.isNotEmpty
-                                            ? post.description
-                                            : n.body,
+                                        isSelfLiveNotif
+                                            ? n.body
+                                            : (post != null && post.description.isNotEmpty
+                                                ? post.description
+                                                : n.body),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(

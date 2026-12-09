@@ -4834,20 +4834,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         body: newPost.title,
         skipSenderDevice: true,
       );
-
-      // The publisher's own devices get a live confirmation instead.
-      _pushBroadcast(
-        newPost,
-        type: 'post_live',
-        title: isEvent
-            ? '✅ Your event is live!'
-            : isGallery
-                ? '✅ Your gallery is live on Campus Feed!'
-                : '✅ Your post is live on Campus Feed!',
-        body: newPost.title,
-        recipientUserId: currentUser.id,
-        skipSenderDevice: false,
-      );
+      // Note: Publisher's live confirmation is added only to the in-app
+      // notification center above (_postNotification(..., publishedByMe: true)),
+      // never dispatched as an OTA/push notification to the publisher.
     }
     _scheduleLocalSave();
   }
@@ -4858,22 +4847,31 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     PostModel post, {
     bool publishedByMe = false,
   }) {
+    final isWorkshop = post.category == PostCategory.workshop;
     final isEvent = post.isEvent;
+    final isGallery = post.category == PostCategory.gallery;
     final category = isEvent
         ? NotificationCategory.events
         : post.category == PostCategory.urgent
             ? NotificationCategory.academic
             : NotificationCategory.general;
     final authorPrefix = post.authorName.isNotEmpty ? '${post.authorName}: ' : '';
+    final liveTitle = isWorkshop
+        ? '🛠️ Your workshop is live!'
+        : isEvent
+            ? '🎉 Your event is live!'
+            : isGallery
+                ? '📸 Your gallery is live!'
+                : '📢 Your post is live!';
     return NotificationModel(
       id: 'notif_${DateTime.now().microsecondsSinceEpoch}_${post.id}',
       title: publishedByMe
-          ? (isEvent ? '🎉 Your event is live!' : '📢 Your post is live!')
+          ? liveTitle
           : (isEvent
               ? '🎉 $authorPrefix${post.title}'
               : '📢 $authorPrefix${post.title}'),
       body: publishedByMe
-          ? '"${post.title}" is now on the campus feed.'
+          ? '"${post.title}" is now live on the campus feed.'
           : (post.description.isNotEmpty
               ? post.description
               : (isEvent
