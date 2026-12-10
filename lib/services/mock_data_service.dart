@@ -223,11 +223,16 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
 
     if (restored != null) {
       final cleanUserAvatar = _sanitizeAvatarUrl(restored.currentUser.avatarUrl) ?? '';
-      currentUser = restored.currentUser.copyWith(avatarUrl: cleanUserAvatar);
-      activeRole = restored.activeRole ??
-          (currentUser.roles.isNotEmpty
-              ? currentUser.roles.first
-              : UserRole.student);
+      final normalizedRoles = _normalizeRoles(restored.currentUser.roles);
+      currentUser = restored.currentUser.copyWith(
+        avatarUrl: cleanUserAvatar,
+        roles: normalizedRoles,
+      );
+      final restoredActive = restored.activeRole;
+      activeRole =
+          (restoredActive != null && normalizedRoles.contains(restoredActive))
+              ? restoredActive
+              : _defaultActiveRoleFor(normalizedRoles);
 
       // A restored profile that completed onboarding is a genuine session and
       // may skip the login screen on restart. Stubs (seed/demo users and
@@ -373,7 +378,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       year: 'Third Year',
       mobileNumber: '+91 98765 43210',
       avatarUrl: '',
-      roles: const [UserRole.student, UserRole.eventHost],
+      roles: const [UserRole.eventHost],
       savedPostIds: const [],
       registeredEventIds: const [],
       congratulatedPostIds: const [],
@@ -381,7 +386,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       isVerified: true,
     );
 
-    activeRole = UserRole.student;
+    activeRole = UserRole.eventHost;
 
     _seedKnownProfiles();
     _generateMockPosts();
@@ -429,7 +434,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         year: 'Final Year',
         mobileNumber: '+91 75885 83192',
         avatarUrl: 'assets/images/avatars/vedant_tawade.png',
-        roles: const [UserRole.student, UserRole.eventHost],
+        roles: const [UserRole.eventHost],
         savedPostIds: const [],
         registeredEventIds: const [],
         isVerified: true,
@@ -471,7 +476,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         year: 'Final Year',
         mobileNumber: '+91 88880 99011',
         avatarUrl: 'assets/images/avatars/abhishek_chavan.png',
-        roles: const [UserRole.student, UserRole.eventHost],
+        roles: const [UserRole.eventHost],
         savedPostIds: const [],
         registeredEventIds: const [],
         isVerified: true,
@@ -499,7 +504,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         year: 'Third Year',
         mobileNumber: '+91 97654 32109',
         avatarUrl: 'assets/images/avatars/rohan_deshpande.png',
-        roles: const [UserRole.student, UserRole.eventHost],
+        roles: const [UserRole.eventHost],
         savedPostIds: const [],
         registeredEventIds: const [],
         isVerified: true,
@@ -541,7 +546,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         year: 'Final Year',
         mobileNumber: '+91 91580 12345',
         avatarUrl: 'assets/images/avatars/aditya_shinde.png',
-        roles: const [UserRole.student, UserRole.eventHost],
+        roles: const [UserRole.eventHost],
         savedPostIds: const [],
         registeredEventIds: const [],
         isVerified: true,
@@ -1361,6 +1366,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         .whereType<String>()
         .map(_roleFromName)
         .toList();
+    final normalizedRoles = _normalizeRoles(serverRoles);
 
     currentUser = UserModel(
       id: r['user_id']?.toString() ?? 'usr_${DateTime.now().millisecondsSinceEpoch}',
@@ -1371,7 +1377,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       year: (r['year']?.toString() ?? '').isNotEmpty ? r['year'].toString() : config.academicYears.first,
       mobileNumber: (r['mobile_number']?.toString() ?? '').isNotEmpty ? r['mobile_number'].toString() : mobileNumber.trim(),
       avatarUrl: r['avatar_url']?.toString() ?? '',
-      roles: serverRoles.isEmpty ? [UserRole.student] : serverRoles,
+      roles: normalizedRoles,
       savedPostIds: ((r['saved_post_ids'] as List?) ?? const []).whereType<String>().toList(),
       registeredEventIds: ((r['registered_event_ids'] as List?) ?? const []).whereType<String>().toList(),
       congratulatedPostIds: ((r['congratulated_post_ids'] as List?) ?? const []).whereType<String>().toList(),
@@ -1382,7 +1388,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       activeDeviceId: deviceId,
     );
 
-    activeRole = currentUser.roles.first;
+    activeRole = _defaultActiveRoleFor(normalizedRoles);
 
     await client.from('profiles').update({
       'active_device_id': deviceId,
@@ -1809,6 +1815,24 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint('StudentHub: profiles lookup failed: $e');
       return false;
     }
+  }
+
+  /// Normalizes a user's role list so elevated creator roles (`faculty`,
+  /// `eventHost`) operate directly without a redundant `student` role to swap
+  /// between. Falls back to `[UserRole.student]` if empty.
+  static List<UserRole> _normalizeRoles(List<UserRole> roles) {
+    if (roles.isEmpty) return const [UserRole.student];
+    final hasElevated =
+        roles.contains(UserRole.faculty) || roles.contains(UserRole.eventHost);
+    if (!hasElevated) return List<UserRole>.from(roles);
+    final filtered = roles.where((r) => r != UserRole.student).toList();
+    return filtered.isEmpty ? const [UserRole.student] : filtered;
+  }
+
+  static UserRole _defaultActiveRoleFor(List<UserRole> roles) {
+    if (roles.contains(UserRole.eventHost)) return UserRole.eventHost;
+    if (roles.contains(UserRole.faculty)) return UserRole.faculty;
+    return roles.isNotEmpty ? roles.first : UserRole.student;
   }
 
   void switchActiveRole(UserRole newRole) {
@@ -2820,7 +2844,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     // (additions AND removals) so admin grants/revocations land on every
     // device without a re-login. An empty server list means "nothing granted
     // yet", so the local default (Student) survives for fresh profiles.
-    final effectiveRoles = serverRoles.isEmpty ? currentUser.roles : serverRoles;
+    final effectiveRoles = _normalizeRoles(
+      serverRoles.isEmpty ? currentUser.roles : serverRoles,
+    );
     final avatarToSet = (serverAvatar.isNotEmpty && !hasPendingLocalAvatar)
         ? serverAvatar
         : currentUser.avatarUrl;
@@ -2853,9 +2879,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(_persistProfile());
     }
     if (!effectiveRoles.contains(activeRole)) {
-      activeRole = effectiveRoles.isNotEmpty
-          ? effectiveRoles.first
-          : UserRole.student;
+      activeRole = _defaultActiveRoleFor(effectiveRoles);
     }
     _scheduleLocalSave();
     return true;
@@ -3145,14 +3169,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   bool _grantRoleFromRemote(RoleRequestModel req) {
     final wasGranted = !currentUser.roles.contains(req.requestedRole);
     if (wasGranted) {
-      final updatedRoles = List<UserRole>.from(currentUser.roles)
-        ..add(req.requestedRole);
+      final updatedRoles = _normalizeRoles(
+        List<UserRole>.from(currentUser.roles)..add(req.requestedRole),
+      );
       final updatedExpirations = Map<UserRole, DateTime>.from(
         currentUser.roleExpirations,
       );
-      if (req.requestedRole == UserRole.faculty) {
-        updatedRoles.remove(UserRole.student);
-      }
       if (req.isLimitedAccess && req.expiresAt != null) {
         updatedExpirations[req.requestedRole] = req.expiresAt!;
       }
@@ -3160,6 +3182,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         roles: updatedRoles,
         roleExpirations: updatedExpirations,
       );
+      if (!updatedRoles.contains(activeRole)) {
+        activeRole = _defaultActiveRoleFor(updatedRoles);
+      }
     }
     final alreadyShown = _notifications.any((n) => n.relatedPostId == req.id);
     final clearedBefore =
@@ -5154,14 +5179,16 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             .map(_roleFromName)
             .toList();
 
+        final normalizedRoles = _normalizeRoles(serverRoles);
+
         currentUser = currentUser.copyWith(
           name: (r['name']?.toString() ?? '').isNotEmpty ? r['name'].toString() : currentUser.name,
-          roles: serverRoles.isEmpty ? [UserRole.student] : serverRoles,
+          roles: normalizedRoles,
           isVerified: r['is_verified'] as bool? ?? currentUser.isVerified,
         );
 
         if (!currentUser.roles.contains(activeRole)) {
-          activeRole = currentUser.roles.first;
+          activeRole = _defaultActiveRoleFor(currentUser.roles);
         }
 
         _invalidateDataCaches();
@@ -5235,15 +5262,13 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
 
     if (status == RoleRequestStatus.approved) {
       if (req.userId == currentUser.id) {
-        List<UserRole> updatedRoles = List.from(currentUser.roles);
-        Map<UserRole, DateTime> updatedExpirations = Map.from(
+        final updatedExpirations = Map<UserRole, DateTime>.from(
           currentUser.roleExpirations,
         );
-        if (!updatedRoles.contains(req.requestedRole)) {
-          updatedRoles.add(req.requestedRole);
-          if (req.requestedRole == UserRole.faculty) {
-            updatedRoles.remove(UserRole.student);
-          }
+        if (!currentUser.roles.contains(req.requestedRole)) {
+          final updatedRoles = _normalizeRoles(
+            List<UserRole>.from(currentUser.roles)..add(req.requestedRole),
+          );
           if (req.isLimitedAccess && req.expiresAt != null) {
             updatedExpirations[req.requestedRole] = req.expiresAt!;
           }
@@ -5251,6 +5276,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             roles: updatedRoles,
             roleExpirations: updatedExpirations,
           );
+          if (!updatedRoles.contains(activeRole)) {
+            activeRole = _defaultActiveRoleFor(updatedRoles);
+          }
         }
       }
       _notifications.insert(
@@ -5376,6 +5404,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
 
     List<UserRole> updatedRoles = List.from(currentUser.roles)
       ..removeWhere(expiredRoles.contains);
+    if (updatedRoles.isEmpty) {
+      updatedRoles.add(UserRole.student);
+    }
     Map<UserRole, DateTime> updatedExpirations = Map.from(expirations)
       ..removeWhere((role, _) => expiredRoles.contains(role));
 
@@ -5384,10 +5415,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       roleExpirations: updatedExpirations,
     );
 
-    if (expiredRoles.contains(activeRole)) {
-      activeRole = currentUser.roles.isNotEmpty
-          ? currentUser.roles.first
-          : UserRole.student;
+    if (expiredRoles.contains(activeRole) ||
+        !currentUser.roles.contains(activeRole)) {
+      activeRole = _defaultActiveRoleFor(currentUser.roles);
     }
 
     for (final role in expiredRoles) {

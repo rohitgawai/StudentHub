@@ -207,7 +207,7 @@ class AdminSupabaseService extends ChangeNotifier {
       final roleKey = newRole.toLowerCase();
       List<String> targetRoles = ['student'];
       if (roleKey == 'host' || roleKey == 'eventhost' || roleKey == 'event_host') {
-        targetRoles = ['student', 'host'];
+        targetRoles = ['host'];
       } else if (roleKey == 'faculty') {
         targetRoles = ['faculty'];
       }

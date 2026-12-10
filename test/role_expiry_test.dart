@@ -29,6 +29,7 @@ void main() {
         savedPostIds: const [],
         registeredEventIds: const [],
       );
+      service.activeRole = UserRole.student;
 
       // Submit a limited-time Event Host request
       service.submitRoleRequest(
@@ -52,6 +53,8 @@ void main() {
         'Approved',
       );
       expect(service.currentUser.roles, contains(UserRole.eventHost));
+      expect(service.currentUser.roles, isNot(contains(UserRole.student)));
+      expect(service.activeRole, UserRole.eventHost);
       expect(
         service.currentUser.roleExpirations.containsKey(UserRole.eventHost),
         isTrue,
@@ -68,6 +71,7 @@ void main() {
       service.checkForExpiredRoles();
 
       expect(service.currentUser.roles, isNot(contains(UserRole.eventHost)));
+      expect(service.currentUser.roles, contains(UserRole.student));
       expect(service.currentUser.roleExpirations, isEmpty);
       expect(service.activeRole, UserRole.student);
       expect(service.posts, isNotEmpty);

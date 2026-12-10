@@ -284,8 +284,12 @@ Deno.serve(async (req: Request) => {
       ? [...existingRoles]
       : [...existingRoles, role]
 
+    const normalizedRole = role.toLowerCase()
     const updatedRoles =
-      role === 'faculty'
+      normalizedRole === 'faculty' ||
+      normalizedRole === 'host' ||
+      normalizedRole === 'eventhost' ||
+      normalizedRole === 'event_host'
         ? baseRoles.filter((r) => r !== 'student')
         : baseRoles
 
