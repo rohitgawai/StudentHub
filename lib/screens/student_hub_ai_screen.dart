@@ -436,6 +436,19 @@ class _StudentHubAiScreenState extends State<StudentHubAiScreen>
       ),
       child: Row(
         children: [
+          if (Navigator.canPop(context)) ...[
+            IconButton(
+              icon: Icon(
+                Icons.arrow_back_rounded,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+              tooltip: 'Back',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(width: 6),
+          ],
           // Title & Live Status Indicator (header logo hidden for now)
 
           // Title & Live Status Indicator

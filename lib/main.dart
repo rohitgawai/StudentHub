@@ -138,7 +138,6 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
   late final List<Widget> screens = [
     HomeFeedScreen(key: _homeKey),
     EventsScreen(key: _eventsKey),
-    const StudentHubAiScreen(),
     const DiscoverScreen(),
     const ProfileScreen(),
   ];
@@ -308,10 +307,8 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: currentIndex == 2
-          ? null
-          : AppBar(
-              titleSpacing: 16,
+      appBar: AppBar(
+        titleSpacing: 16,
         title: RichText(
           text: TextSpan(
             style: TextStyle(
@@ -339,6 +336,19 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
           ),
         ),
         actions: [
+          // StudentHub AI shortcut
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_outlined),
+            tooltip: 'StudentHub AI',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (c) => const StudentHubAiScreen(),
+                ),
+              );
+            },
+          ),
           // Notification Bell with Badge
           Stack(
             children: [
@@ -381,7 +391,7 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
                 ),
             ],
           ),
-          if (currentIndex == 4) ...[
+          if (currentIndex == 3) ...[
             const ProfileOptionsMenu(),
           ],
           const SizedBox(width: 8),
@@ -391,26 +401,16 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
       // Body Navigation Screen
       body: IndexedStack(index: currentIndex, children: screens),
 
-      // Global create FAB (Event Host / Faculty / Admin) — one entry point
-      // for every publish action. Shown only on the Home and Events tabs.
-      floatingActionButton: canCreate && (currentIndex == 0 || currentIndex == 1)
-          ? FloatingActionButton.extended(
-              backgroundColor: cfg.primaryColor,
-              foregroundColor: Colors.white,
-              onPressed: () => _showCreateOptionsSheet(context, dataService: context.read<MockDataService>()),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text(
-                'Create',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            )
-          : null,
-
-      // Bottom Navigation with active-tab pill (Google Photos / Spotify style)
+      // Bottom Navigation with active-tab pill and centered Create for elevated roles
       bottomNavigationBar: _PillNavigationBar(
         currentIndex: currentIndex,
         activeColor: cfg.primaryColor,
+        canCreate: canCreate,
         onTap: _handleBottomNavTap,
+        onCreateTap: () => _showCreateOptionsSheet(
+          context,
+          dataService: context.read<MockDataService>(),
+        ),
       ),
     );
   }
@@ -678,12 +678,16 @@ class _NavItem {
 class _PillNavigationBar extends StatelessWidget {
   final int currentIndex;
   final Color activeColor;
+  final bool canCreate;
   final ValueChanged<int> onTap;
+  final VoidCallback onCreateTap;
 
   const _PillNavigationBar({
     required this.currentIndex,
     required this.activeColor,
+    required this.canCreate,
     required this.onTap,
+    required this.onCreateTap,
   });
 
   static const List<_NavItem> _items = [
@@ -692,11 +696,6 @@ class _PillNavigationBar extends StatelessWidget {
       icon: Icons.event_outlined,
       activeIcon: Icons.event,
       label: 'Events',
-    ),
-    _NavItem(
-      icon: Icons.auto_awesome_outlined,
-      activeIcon: Icons.auto_awesome,
-      label: 'AI',
     ),
     _NavItem(
       icon: Icons.explore_outlined,
@@ -710,11 +709,129 @@ class _PillNavigationBar extends StatelessWidget {
     ),
   ];
 
+  Widget _buildTabItem({
+    required _NavItem item,
+    required int screenIndex,
+    required Color effectiveActiveColor,
+    required Color unselectedColor,
+    required bool isDark,
+  }) {
+    final selected = screenIndex == currentIndex;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(screenIndex),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? effectiveActiveColor.withValues(alpha: isDark ? 0.18 : 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: Icon(
+                  selected ? item.activeIcon : item.icon,
+                  key: ValueKey(selected),
+                  size: 22,
+                  color: selected ? effectiveActiveColor : unselectedColor,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                item.label,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? effectiveActiveColor : unselectedColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCreateItem(Color effectiveActiveColor) {
+    return Expanded(
+      child: Semantics(
+        label: 'Create',
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onCreateTap,
+          child: Center(
+            heightFactor: 1.0,
+            child: Container(
+              width: 44,
+              height: 36,
+              decoration: BoxDecoration(
+                color: effectiveActiveColor,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: effectiveActiveColor.withValues(alpha: 0.28),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.add_rounded,
+                size: 24,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final effectiveActiveColor = isDark ? const Color(0xFF60A5FA) : activeColor;
     final unselectedColor = isDark ? Colors.white : Colors.grey.shade600;
+
+    final children = <Widget>[
+      _buildTabItem(
+        item: _items[0],
+        screenIndex: 0,
+        effectiveActiveColor: effectiveActiveColor,
+        unselectedColor: unselectedColor,
+        isDark: isDark,
+      ),
+      _buildTabItem(
+        item: _items[1],
+        screenIndex: 1,
+        effectiveActiveColor: effectiveActiveColor,
+        unselectedColor: unselectedColor,
+        isDark: isDark,
+      ),
+      if (canCreate) _buildCreateItem(effectiveActiveColor),
+      _buildTabItem(
+        item: _items[2],
+        screenIndex: 2,
+        effectiveActiveColor: effectiveActiveColor,
+        unselectedColor: unselectedColor,
+        isDark: isDark,
+      ),
+      _buildTabItem(
+        item: _items[3],
+        screenIndex: 3,
+        effectiveActiveColor: effectiveActiveColor,
+        unselectedColor: unselectedColor,
+        isDark: isDark,
+      ),
+    ];
 
     return Container(
       decoration: BoxDecoration(
@@ -731,56 +848,7 @@ class _PillNavigationBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
-            children: List.generate(_items.length, (index) {
-              final item = _items[index];
-              final selected = index == currentIndex;
-              return Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onTap(index),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOut,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? effectiveActiveColor.withValues(alpha: isDark ? 0.18 : 0.14)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          child: Icon(
-                            selected ? item.activeIcon : item.icon,
-                            key: ValueKey(selected),
-                            size: 22,
-                            color: selected
-                                ? effectiveActiveColor
-                                : unselectedColor,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          item.label,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: selected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: selected
-                                ? effectiveActiveColor
-                                : unselectedColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
+            children: children,
           ),
         ),
       ),
