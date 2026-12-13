@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/device_file_service.dart';
 import 'app_image.dart';
+import 'attachments_section_card.dart';
 import 'post_image_zoom_modal.dart';
 
 /// Multi-image upload field for gallery posts: collects 3-6 images from the
@@ -66,19 +67,11 @@ class _MultiImagePickerFieldState extends State<MultiImagePickerField> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final canAdd = _images.length < widget.maxImages;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
           if (_images.isNotEmpty) ...[
             GridView.builder(
               shrinkWrap: true,
@@ -154,32 +147,17 @@ class _MultiImagePickerFieldState extends State<MultiImagePickerField> {
 
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                side: BorderSide(
-                  color: canAdd
-                      ? Colors.green.shade300
-                      : Colors.grey.shade300,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              onPressed: canAdd ? _pickImages : null,
-              icon: const Icon(Icons.upload_file_rounded, color: Colors.green),
-              label: Text(
-                canAdd ? 'Upload Image' : 'Maximum images added',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: canAdd ? Colors.green : Colors.grey,
-                  fontSize: 13,
-                ),
-              ),
+            child: AttachmentActionButton(
+              icon: Icons.add_photo_alternate_outlined,
+              label: canAdd
+                  ? (_images.isEmpty ? 'Upload Image' : 'Add More Images (${_images.length}/${widget.maxImages})')
+                  : 'Maximum images added',
+              helperText: 'JPG, PNG (Max 10 MB)',
+              isActive: _images.isNotEmpty,
+              onTap: canAdd ? _pickImages : null,
             ),
           ),
         ],
-      ),
     );
   }
 }

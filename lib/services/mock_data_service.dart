@@ -3894,6 +3894,16 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _scheduleLocalSave();
   }
 
+  /// Returns true when [dept] targets all departments rather than a specific one.
+  static bool isAllDepartments(String dept) {
+    final normalized = dept.trim().toLowerCase();
+    return normalized.isEmpty ||
+        normalized == 'all' ||
+        normalized == 'all departments' ||
+        normalized == 'general' ||
+        normalized == 'campus';
+  }
+
   /// Determines whether a post is targeted to the given user year (or the current
   /// user's year by default). Returns true for null, empty, 'All', 'ALL', exact year matches,
   /// or when the current user is the author or has enabled showAllYearsFeed.
@@ -4006,15 +4016,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       if (a.isUrgent != b.isUrgent) return a.isUrgent ? -1 : 1;
       if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
 
-      final aDeptMatch = a.department.isEmpty ||
-          a.department == 'All' ||
-          a.department == 'General' ||
-          a.department == 'Campus' ||
+      final aDeptMatch = isAllDepartments(a.department) ||
           a.department == currentUser.department;
-      final bDeptMatch = b.department.isEmpty ||
-          b.department == 'All' ||
-          b.department == 'General' ||
-          b.department == 'Campus' ||
+      final bDeptMatch = isAllDepartments(b.department) ||
           b.department == currentUser.department;
       if (aDeptMatch != bDeptMatch) return aDeptMatch ? -1 : 1;
 

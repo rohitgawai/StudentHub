@@ -3,10 +3,9 @@ import 'package:provider/provider.dart';
 import '../models/form_models.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
+import 'attachments_section_card.dart';
 import 'custom_dropdown.dart';
-import 'image_picker_field.dart';
-import 'link_form_editor.dart';
-import 'pdf_upload_field.dart';
+import 'target_audience_card.dart';
 
 class CreatePostModal extends StatefulWidget {
   const CreatePostModal({super.key});
@@ -25,7 +24,6 @@ class _CreatePostModalState extends State<CreatePostModal> {
   String? targetYear;
   String? selectedImageUrl;
   bool isUrgent = false;
-  bool attachPdfMock = false;
   bool _isPublishing = false;
 
   List<PostAttachment> attachedPdfs = [];
@@ -36,7 +34,14 @@ class _CreatePostModalState extends State<CreatePostModal> {
   void initState() {
     super.initState();
     final dataService = Provider.of<MockDataService>(context, listen: false);
-    department = dataService.currentUser.department;
+    final userDept = dataService.currentUser.department;
+    final options = ['All Departments', ...dataService.config.departments];
+    department = options.contains(userDept) ? userDept : 'All Departments';
+    final userYear = dataService.currentUser.year.trim();
+    final selectableYears = dataService.config.academicYears
+        .where((y) => y.trim().toLowerCase() != 'postgraduate')
+        .toList();
+    targetYear = selectableYears.contains(userYear) ? userYear : null;
   }
 
   @override
@@ -69,7 +74,7 @@ class _CreatePostModalState extends State<CreatePostModal> {
       timestamp: DateTime.now(),
       imageUrl: selectedImageUrl,
       isUrgent: isUrgent,
-      attachments: attachPdfMock ? attachedPdfs : [],
+      attachments: attachedPdfs,
       links: links,
       form: form,
     );
@@ -96,7 +101,11 @@ class _CreatePostModalState extends State<CreatePostModal> {
             c != PostCategory.urgent &&
             c != PostCategory.workshop)
         .toList();
-    final yearOptions = ['All Academic Years', ...cfg.academicYears];
+    final departmentOptions = ['All Departments', ...cfg.departments];
+    final selectableYears = cfg.academicYears
+        .where((y) => y.trim().toLowerCase() != 'postgraduate')
+        .toList();
+    final yearOptions = ['All Academic Years', ...selectableYears];
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -174,13 +183,11 @@ class _CreatePostModalState extends State<CreatePostModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Post Information',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
+                  const AttachmentsCardHeader(
+                    title: 'Post Information',
+                    subtitle: 'Add category, title and post details',
+                    icon: Icons.article_outlined,
+                    accentColor: Color(0xFF2563EB),
                   ),
                   const SizedBox(height: 14),
 
@@ -231,6 +238,7 @@ class _CreatePostModalState extends State<CreatePostModal> {
                     decoration: InputDecoration(
                       labelText: 'Post Details & Description',
                       hintText: 'Provide full announcement context or instructions...',
+                      alignLabelWithHint: true,
                       prefixIcon: const Padding(
                         padding: EdgeInsets.only(bottom: 56),
                         child: Icon(Icons.notes_rounded),
@@ -259,190 +267,41 @@ class _CreatePostModalState extends State<CreatePostModal> {
             const SizedBox(height: 14),
 
             // Target Audience Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF121212) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Target Audience',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Target Department
-                  CustomDropdownField<String>(
-                    value: department,
-                    labelText: 'Target Department',
-                    prefixIcon: Icons.school_outlined,
-                    items: cfg.departments,
-                    itemLabel: (d) => d,
-                    onChanged: (val) {
-                      if (val != null) setState(() => department = val);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Target Academic Year Custom Dropdown (No "(Optional)")
-                  CustomDropdownField<String>(
-                    value: targetYear ?? 'All Academic Years',
-                    labelText: 'Target Academic Year',
-                    prefixIcon: Icons.calendar_month_outlined,
-                    items: yearOptions,
-                    itemLabel: (y) => y,
-                    onChanged: (val) {
-                      setState(() {
-                        targetYear = (val == 'All Academic Years') ? null : val;
-                      });
-                    },
-                  ),
-                ],
-              ),
+            TargetAudienceCard(
+              subtitle: 'Select who should see this post',
+              department: department,
+              departmentOptions: departmentOptions,
+              onDepartmentChanged: (val) => setState(() => department = val),
+              targetYear: targetYear ?? 'All Academic Years',
+              yearOptions: yearOptions,
+              onYearChanged: (val) {
+                setState(() {
+                  targetYear = (val == 'All Academic Years') ? null : val;
+                });
+              },
             ),
             const SizedBox(height: 14),
 
-            // Cover Image Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF121212) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Post Media',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  ImagePickerField(
-                    initialUrl: selectedImageUrl,
-                    onImageSelected: (url) {
-                      setState(() => selectedImageUrl = url);
-                    },
-                  ),
-                ],
-              ),
+            // Attachments (Image & PDF)
+            AttachmentsSectionCard(
+              initialImageUrl: selectedImageUrl,
+              onImageSelected: (url) {
+                setState(() => selectedImageUrl = url);
+              },
+              onPdfsChanged: (attachments) {
+                setState(() => attachedPdfs = attachments);
+              },
             ),
             const SizedBox(height: 14),
 
-            // Priority & Attachments Card
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF121212) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    title: const Text(
-                      'Mark as Urgent Post 🔥',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                    ),
-                    subtitle: const Text(
-                      'Pinned with priority banner on student feeds',
-                      style: TextStyle(fontSize: 11.5, color: Colors.grey),
-                    ),
-                    value: isUrgent,
-                    onChanged: (val) => setState(() => isUrgent = val),
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    title: const Text(
-                      'Attach Official PDF Document 📄',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                    ),
-                    subtitle: const Text(
-                      'Attach syllabus, timetable, or official circular PDF',
-                      style: TextStyle(fontSize: 11.5, color: Colors.grey),
-                    ),
-                    value: attachPdfMock,
-                    onChanged: (val) => setState(() => attachPdfMock = val),
-                  ),
-                  if (attachPdfMock) ...[
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: PdfUploadField(
-                        onAttachmentChanged: (attachments) {
-                          attachedPdfs = attachments;
-                        },
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Links & Interactive Forms Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF121212) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: LinkFormEditor(
-                accent: cfg.primaryColor,
-                initialFormLabel: titleController.text.trim().isEmpty
-                    ? 'Response Form'
-                    : titleController.text.trim(),
-                onLinksChanged: (links) => setState(() => this.links = links),
-                onFormChanged: (form) => setState(() => this.form = form),
-              ),
+            // Additional (Link & Form)
+            AdditionalSectionCard(
+              subtitle: 'Add a link or create a form for this post',
+              initialFormLabel: titleController.text.trim().isEmpty
+                  ? 'Response Form'
+                  : titleController.text.trim(),
+              onLinksChanged: (links) => setState(() => this.links = links),
+              onFormChanged: (form) => setState(() => this.form = form),
             ),
 
             const SizedBox(height: 24),

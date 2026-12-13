@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/form_models.dart';
 import '../screens/form_builder_screen.dart';
+import 'attachments_section_card.dart';
 
 /// Reusable "Links & Form" builder section for post/event creation and
 /// editing. Owns its state and reports changes via callbacks so the parent
@@ -79,31 +80,87 @@ class _LinkFormEditorState extends State<LinkFormEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Link chips
+        // Link cards (full-width, matching Form card)
         if (_links.isNotEmpty) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < _links.length; i++)
-                InputChip(
-                  avatar: Icon(
-                    Icons.open_in_new,
-                    size: 14,
-                    color: widget.accent,
-                  ),
-                  label: Text(
-                    _links[i].label.isEmpty ? _links[i].url : _links[i].label,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  onDeleted: () => setState(() {
-                    _links.removeAt(i);
-                    _notifyLinks();
-                  }),
-                  deleteIconColor: Colors.grey.shade600,
-                ),
-            ],
+          Builder(
+            builder: (context) {
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              const purpleAccent = Color(0xFF7C3AED);
+              final chipAccent = widget.accent == const Color(0xFF1E88E5)
+                  ? purpleAccent
+                  : widget.accent;
+              final fg = isDark
+                  ? Color.lerp(chipAccent, Colors.white, 0.35)!
+                  : chipAccent;
+
+              return Column(
+                children: [
+                  for (var i = 0; i < _links.length; i++) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: fg.withValues(alpha: isDark ? 0.14 : 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: fg.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.open_in_new_rounded, size: 18, color: fg),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _links[i].label.isEmpty
+                                      ? _links[i].url
+                                      : _links[i].label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  _links[i].url,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.close,
+                              size: 17,
+                              color: Colors.red,
+                            ),
+                            tooltip: 'Remove link',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(() {
+                              _links.removeAt(i);
+                              _notifyLinks();
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (i < _links.length - 1) const SizedBox(height: 8),
+                  ],
+                ],
+              );
+            },
           ),
           const SizedBox(height: 8),
         ],
@@ -173,73 +230,35 @@ class _LinkFormEditorState extends State<LinkFormEditor> {
         Builder(
           builder: (context) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
-            final linkColor = isDark ? const Color(0xFF60A5FA) : widget.accent;
-            final formColor = _form != null
+            const purpleAccent = Color(0xFF7C3AED);
+            final linkAccent = widget.accent == const Color(0xFF1E88E5)
+                ? purpleAccent
+                : widget.accent;
+            final formAccent = _form != null
                 ? (isDark ? const Color(0xFF34D399) : Colors.green)
-                : (isDark ? const Color(0xFFA78BFA) : widget.accent);
+                : linkAccent;
 
             return Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: linkColor,
-                      backgroundColor: isDark
-                          ? const Color(0xFF60A5FA).withValues(alpha: 0.12)
-                          : widget.accent.withValues(alpha: 0.04),
-                      side: BorderSide(
-                        color: isDark
-                            ? const Color(0xFF60A5FA).withValues(alpha: 0.5)
-                            : widget.accent.withValues(alpha: 0.4),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: _addLink,
-                    icon: const Icon(Icons.add_link, size: 16),
-                    label: const Text(
-                      '+ Link 🔗',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
+                  child: AttachmentActionButton(
+                    icon: Icons.link_rounded,
+                    label: '+ Add Link',
+                    accentColor: linkAccent,
+                    isActive: _links.isNotEmpty,
+                    onTap: _addLink,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: formColor,
-                      backgroundColor: isDark
-                          ? (_form != null
-                              ? const Color(0xFF34D399).withValues(alpha: 0.14)
-                              : const Color(0xFFA78BFA).withValues(alpha: 0.12))
-                          : (_form != null
-                              ? Colors.green.withValues(alpha: 0.06)
-                              : widget.accent.withValues(alpha: 0.04)),
-                      side: BorderSide(
-                        color: isDark
-                            ? (_form != null
-                                ? const Color(0xFF34D399).withValues(alpha: 0.6)
-                                : const Color(0xFFA78BFA).withValues(alpha: 0.5))
-                            : (_form != null
-                                ? Colors.green
-                                : widget.accent.withValues(alpha: 0.4)),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: _createOrEditForm,
-                    icon: Icon(
-                      _form == null ? Icons.post_add_outlined : Icons.check_circle_outline,
-                      size: 16,
-                    ),
-                    label: Text(
-                      _form == null ? '+ Form 📝' : 'Form Added ✓',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
+                  child: AttachmentActionButton(
+                    icon: _form == null
+                        ? Icons.assignment_outlined
+                        : Icons.check_circle_outline,
+                    label: _form == null ? '+ Add Form' : 'Form Added',
+                    accentColor: formAccent,
+                    isActive: _form != null,
+                    onTap: _createOrEditForm,
                   ),
                 ),
               ],
@@ -294,7 +313,7 @@ class _AddLinkDialogState extends State<_AddLinkDialog> {
               controller: _urlCtrl,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                labelText: 'URL *',
+                labelText: 'URL -',
                 hintText: 'https://…',
                 border: OutlineInputBorder(),
               ),

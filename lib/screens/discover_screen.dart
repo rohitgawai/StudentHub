@@ -33,7 +33,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     MockDataService dataService,
     String dept,
   ) {
-    final deptPosts = dataService.posts.where((p) => p.department == dept);
+    final deptPosts = dataService.posts.where(
+      (p) => MockDataService.isAllDepartments(p.department) || p.department == dept,
+    );
     final postCount = deptPosts.length;
     final faculty = deptPosts
         .where((p) => p.authorRole == UserRole.faculty)
@@ -165,7 +167,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final deptName = dept!;
     final stats = _deptStats(dataService, deptName);
     final deptPosts = dataService.posts
-        .where((p) => p.department == deptName && !p.isEvent)
+        .where((p) =>
+            (MockDataService.isAllDepartments(p.department) ||
+                p.department == deptName) &&
+            !p.isEvent)
         .toList(growable: false);
     final accent = context
         .select((MockDataService s) => s.config)
@@ -297,7 +302,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     // Departments ordered by post count
     final deptCounts = <String, int>{};
     for (final p in nonEventPosts) {
-      if (p.department.isNotEmpty) {
+      if (MockDataService.isAllDepartments(p.department)) {
+        for (final d in cfg.departments) {
+          deptCounts[d] = (deptCounts[d] ?? 0) + 1;
+        }
+      } else if (p.department.isNotEmpty) {
         deptCounts[p.department] = (deptCounts[p.department] ?? 0) + 1;
       }
     }
@@ -563,7 +572,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 6)),
           ...nonEventPosts
-              .where((p) => p.department == deptEntry.key)
+              .where((p) =>
+                  MockDataService.isAllDepartments(p.department) ||
+                  p.department == deptEntry.key)
               .take(2)
               .map(
                 (post) => SliverToBoxAdapter(

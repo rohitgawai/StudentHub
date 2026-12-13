@@ -4,9 +4,8 @@ import '../models/form_models.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
 import '../utils/date_formatter.dart';
-import 'custom_dropdown.dart';
-import 'image_picker_field.dart';
-import 'link_form_editor.dart';
+import 'attachments_section_card.dart';
+import 'target_audience_card.dart';
 
 class CreateEventModal extends StatefulWidget {
   const CreateEventModal({super.key});
@@ -26,6 +25,7 @@ class _CreateEventModalState extends State<CreateEventModal> {
   PostCategory eventKind = PostCategory.event;
   bool _isPublishing = false;
 
+  List<PostAttachment> attachedPdfs = [];
   List<PostLink> links = [];
   FormDefinition? form;
 
@@ -37,7 +37,14 @@ class _CreateEventModalState extends State<CreateEventModal> {
   void initState() {
     super.initState();
     final dataService = Provider.of<MockDataService>(context, listen: false);
-    department = dataService.currentUser.department;
+    final userDept = dataService.currentUser.department;
+    final options = ['All Departments', ...dataService.config.departments];
+    department = options.contains(userDept) ? userDept : 'All Departments';
+    final userYear = dataService.currentUser.year.trim();
+    final selectableYears = dataService.config.academicYears
+        .where((y) => y.trim().toLowerCase() != 'postgraduate')
+        .toList();
+    targetYear = selectableYears.contains(userYear) ? userYear : null;
   }
 
   @override
@@ -103,6 +110,7 @@ class _CreateEventModalState extends State<CreateEventModal> {
       registrationDeadline: regDeadline,
       maxParticipants: maxCap,
       registeredUserIds: const [],
+      attachments: attachedPdfs,
       links: links,
       form: form,
     );
@@ -151,7 +159,12 @@ class _CreateEventModalState extends State<CreateEventModal> {
   Widget build(BuildContext context) {
     final dataService = Provider.of<MockDataService>(context);
     final cfg = dataService.config;
-    final yearOptions = ['All Academic Years', ...cfg.academicYears];
+    final departmentOptions = ['All Departments', ...cfg.departments];
+    final selectableYears = cfg.academicYears
+        .where((y) => y.trim().toLowerCase() != 'postgraduate')
+        .toList();
+    final yearOptions = ['All Academic Years', ...selectableYears];
+    final isWorkshop = eventKind == PostCategory.workshop;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -210,24 +223,36 @@ class _CreateEventModalState extends State<CreateEventModal> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           physics: const BouncingScrollPhysics(),
           children: [
-            // Kind Selector
-            SegmentedButton<PostCategory>(
-              segments: const [
-                ButtonSegment(
-                  value: PostCategory.event,
-                  label: Text('🎪 Campus Event', style: TextStyle(fontWeight: FontWeight.bold)),
-                  icon: Icon(Icons.event_rounded),
-                ),
-                ButtonSegment(
-                  value: PostCategory.workshop,
-                  label: Text('🛠️ Workshop', style: TextStyle(fontWeight: FontWeight.bold)),
-                  icon: Icon(Icons.construction_rounded),
-                ),
-              ],
-              selected: {eventKind},
-              onSelectionChanged: (selection) {
-                setState(() => eventKind = selection.first);
-              },
+            // Kind Selector (Modern Pill Switcher)
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF18181B) : const Color(0xFFE2E8F0).withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _EventKindTab(
+                      icon: Icons.celebration_rounded,
+                      label: 'Campus Event',
+                      selected: !isWorkshop,
+                      isDark: isDark,
+                      onTap: () => setState(() => eventKind = PostCategory.event),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _EventKindTab(
+                      icon: Icons.handyman_rounded,
+                      label: 'Workshop',
+                      selected: isWorkshop,
+                      isDark: isDark,
+                      onTap: () => setState(() => eventKind = PostCategory.workshop),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
 
@@ -251,21 +276,23 @@ class _CreateEventModalState extends State<CreateEventModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Event Details',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
+                  AttachmentsCardHeader(
+                    title: isWorkshop ? 'Workshop Details' : 'Event Details',
+                    subtitle: isWorkshop
+                        ? 'Add the main information about the workshop'
+                        : 'Add the main information about the event',
+                    icon: Icons.info_outline_rounded,
+                    accentColor: Colors.orange,
                   ),
                   const SizedBox(height: 14),
 
                   TextFormField(
                     controller: titleController,
                     decoration: InputDecoration(
-                      labelText: 'Event Title',
-                      hintText: 'e.g. HackCampus 2026 24-Hour Hackathon',
+                      labelText: isWorkshop ? 'Workshop Title' : 'Event Title',
+                      hintText: isWorkshop
+                          ? 'e.g. Hands-On Flutter & Firebase Workshop'
+                          : 'e.g. HackCampus 2026 24-Hour Hackathon',
                       prefixIcon: const Icon(Icons.event_note_rounded, color: Colors.orange),
                       filled: true,
                       fillColor: isDark ? const Color(0xFF18181B) : const Color(0xFFF8FAFC),
@@ -282,7 +309,9 @@ class _CreateEventModalState extends State<CreateEventModal> {
                         ),
                       ),
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty ? 'Enter event title' : null,
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? (isWorkshop ? 'Enter workshop title' : 'Enter event title')
+                        : null,
                   ),
                   const SizedBox(height: 12),
 
@@ -290,8 +319,10 @@ class _CreateEventModalState extends State<CreateEventModal> {
                     controller: descController,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      labelText: 'Event Description',
-                      hintText: 'Rules, prerequisites, agenda and team details...',
+                      labelText: isWorkshop ? 'Workshop Description' : 'Event Description',
+                      hintText: isWorkshop
+                          ? 'Topics covered, prerequisites, hands-on requirements...'
+                          : 'Rules, prerequisites, agenda and team details...',
                       prefixIcon: const Icon(Icons.description_outlined, color: Colors.orange),
                       alignLabelWithHint: true,
                       filled: true,
@@ -309,7 +340,9 @@ class _CreateEventModalState extends State<CreateEventModal> {
                         ),
                       ),
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty ? 'Enter event details' : null,
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? (isWorkshop ? 'Enter workshop details' : 'Enter event details')
+                        : null,
                   ),
                   const SizedBox(height: 12),
 
@@ -338,103 +371,73 @@ class _CreateEventModalState extends State<CreateEventModal> {
                   ),
                   const SizedBox(height: 12),
 
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: maxSeatsController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Max Capacity',
-                            prefixIcon: const Icon(Icons.groups_outlined, color: Colors.orange),
-                            filled: true,
-                            fillColor: isDark ? const Color(0xFF18181B) : const Color(0xFFF8FAFC),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: isDark ? const Color(0xFF262626) : Colors.grey.shade300,
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: isDark ? const Color(0xFF262626) : Colors.grey.shade300,
-                              ),
-                            ),
-                          ),
+                  TextFormField(
+                    controller: maxSeatsController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Max Capacity',
+                      prefixIcon: const Icon(Icons.groups_outlined, color: Colors.orange),
+                      filled: true,
+                      fillColor: isDark ? const Color(0xFF18181B) : const Color(0xFFF8FAFC),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(
+                          color: isDark ? const Color(0xFF262626) : Colors.grey.shade300,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: CustomDropdownField<String>(
-                          value: department,
-                          labelText: 'Department',
-                          prefixIcon: Icons.school_outlined,
-                          items: cfg.departments,
-                          itemLabel: (d) => d,
-                          onChanged: (val) {
-                            if (val != null) setState(() => department = val);
-                          },
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(
+                          color: isDark ? const Color(0xFF262626) : Colors.grey.shade300,
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Target Academic Year Dropdown
-                  CustomDropdownField<String>(
-                    value: targetYear ?? 'All Academic Years',
-                    labelText: 'Target Academic Year',
-                    prefixIcon: Icons.calendar_month_outlined,
-                    items: yearOptions,
-                    itemLabel: (y) => y,
-                    onChanged: (val) {
-                      setState(() {
-                        targetYear = (val == 'All Academic Years') ? null : val;
-                      });
-                    },
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
 
-            // Event Poster Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF121212) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Event Poster Image',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  ImagePickerField(
-                    initialUrl: selectedImageUrl,
-                    onImageSelected: (url) {
-                      setState(() => selectedImageUrl = url);
-                    },
-                  ),
-                ],
-              ),
+            // Target Audience Card
+            TargetAudienceCard(
+              subtitle: isWorkshop
+                  ? 'Select who should see this workshop'
+                  : 'Select who should see this event',
+              department: department,
+              departmentOptions: departmentOptions,
+              onDepartmentChanged: (val) => setState(() => department = val),
+              targetYear: targetYear ?? 'All Academic Years',
+              yearOptions: yearOptions,
+              onYearChanged: (val) {
+                setState(() {
+                  targetYear = (val == 'All Academic Years') ? null : val;
+                });
+              },
+            ),
+            const SizedBox(height: 14),
+
+            // Attachments (Image & PDF)
+            AttachmentsSectionCard(
+              initialImageUrl: selectedImageUrl,
+              onImageSelected: (url) {
+                setState(() => selectedImageUrl = url);
+              },
+              onPdfsChanged: (attachments) {
+                setState(() => attachedPdfs = attachments);
+              },
+            ),
+            const SizedBox(height: 14),
+
+            // Additional (Link & Form)
+            AdditionalSectionCard(
+              subtitle: isWorkshop
+                  ? 'Add a link or create a form for this workshop'
+                  : 'Add a link or create a form for this event',
+              initialFormLabel: titleController.text.trim().isEmpty
+                  ? (isWorkshop ? 'Workshop Registration' : 'Event Registration')
+                  : titleController.text.trim(),
+              onLinksChanged: (links) => setState(() => this.links = links),
+              onFormChanged: (form) => setState(() => this.form = form),
             ),
             const SizedBox(height: 14),
 
@@ -458,13 +461,13 @@ class _CreateEventModalState extends State<CreateEventModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Date & Schedule',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
+                  AttachmentsCardHeader(
+                    title: 'Date & Schedule',
+                    subtitle: isWorkshop
+                        ? 'Set workshop date and registration deadline'
+                        : 'Set event date and registration deadline',
+                    icon: Icons.calendar_month_rounded,
+                    accentColor: Colors.orange,
                   ),
                   const SizedBox(height: 12),
 
@@ -484,9 +487,9 @@ class _CreateEventModalState extends State<CreateEventModal> {
                       ),
                       child: const Icon(Icons.event_rounded, color: Colors.orange, size: 20),
                     ),
-                    title: const Text(
-                      'Event Date & Time',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    title: Text(
+                      isWorkshop ? 'Workshop Date & Time' : 'Event Date & Time',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     subtitle: Text(formatEventDateTime(eventDate)),
                     trailing: const Icon(Icons.edit_calendar_rounded, size: 20),
@@ -539,34 +542,6 @@ class _CreateEventModalState extends State<CreateEventModal> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-
-            // Registration Form & Custom Fields
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF121212) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: LinkFormEditor(
-                accent: cfg.eventColor,
-                initialFormLabel: titleController.text.trim().isEmpty
-                    ? 'Event Registration'
-                    : titleController.text.trim(),
-                onLinksChanged: (links) => setState(() => this.links = links),
-                onFormChanged: (form) => setState(() => this.form = form),
-              ),
-            ),
 
             const SizedBox(height: 24),
 
@@ -606,12 +581,12 @@ class _CreateEventModalState extends State<CreateEventModal> {
                       )
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 20),
-                          SizedBox(width: 8),
+                        children: [
+                          const Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 20),
+                          const SizedBox(width: 8),
                           Text(
-                            'Publish Event',
-                            style: TextStyle(
+                            isWorkshop ? 'Publish Workshop' : 'Publish Event',
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
                               color: Colors.white,
@@ -620,6 +595,77 @@ class _CreateEventModalState extends State<CreateEventModal> {
                           ),
                         ],
                       ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EventKindTab extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _EventKindTab({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final activeColor = isDark ? const Color(0xFFFF8E53) : const Color(0xFFEA580C);
+    final inactiveColor = isDark ? Colors.grey.shade400 : const Color(0xFF475569);
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+        decoration: BoxDecoration(
+          color: selected
+              ? (isDark ? const Color(0xFF27272A) : Colors.white)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(11),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: selected ? activeColor : inactiveColor,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected
+                      ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                      : inactiveColor,
+                ),
               ),
             ),
           ],

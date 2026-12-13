@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
-import 'custom_dropdown.dart';
+import 'attachments_section_card.dart';
 import 'multi_image_picker_field.dart';
+import 'target_audience_card.dart';
 
 class CreateGalleryModal extends StatefulWidget {
   const CreateGalleryModal({super.key});
@@ -29,7 +30,14 @@ class _CreateGalleryModalState extends State<CreateGalleryModal> {
   void initState() {
     super.initState();
     final dataService = Provider.of<MockDataService>(context, listen: false);
-    department = dataService.currentUser.department;
+    final userDept = dataService.currentUser.department;
+    final options = ['All Departments', ...dataService.config.departments];
+    department = options.contains(userDept) ? userDept : 'All Departments';
+    final userYear = dataService.currentUser.year.trim();
+    final selectableYears = dataService.config.academicYears
+        .where((y) => y.trim().toLowerCase() != 'postgraduate')
+        .toList();
+    targetYear = selectableYears.contains(userYear) ? userYear : null;
   }
 
   @override
@@ -91,7 +99,11 @@ class _CreateGalleryModalState extends State<CreateGalleryModal> {
   Widget build(BuildContext context) {
     final dataService = Provider.of<MockDataService>(context);
     final cfg = dataService.config;
-    final yearOptions = ['All Academic Years', ...cfg.academicYears];
+    final departmentOptions = ['All Departments', ...cfg.departments];
+    final selectableYears = cfg.academicYears
+        .where((y) => y.trim().toLowerCase() != 'postgraduate')
+        .toList();
+    final yearOptions = ['All Academic Years', ...selectableYears];
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -203,13 +215,11 @@ class _CreateGalleryModalState extends State<CreateGalleryModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Gallery Details',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
+                  const AttachmentsCardHeader(
+                    title: 'Gallery Details',
+                    subtitle: 'Add a title and caption for your photos',
+                    icon: Icons.collections_outlined,
+                    accentColor: Color(0xFF10B981),
                   ),
                   const SizedBox(height: 14),
 
@@ -269,63 +279,18 @@ class _CreateGalleryModalState extends State<CreateGalleryModal> {
             const SizedBox(height: 14),
 
             // Target Audience Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF121212) : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Target Audience',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Target Department
-                  CustomDropdownField<String>(
-                    value: department,
-                    labelText: 'Target Department',
-                    prefixIcon: Icons.school_outlined,
-                    items: cfg.departments,
-                    itemLabel: (d) => d,
-                    onChanged: (val) {
-                      if (val != null) setState(() => department = val);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Target Academic Year Dropdown
-                  CustomDropdownField<String>(
-                    value: targetYear ?? 'All Academic Years',
-                    labelText: 'Target Academic Year',
-                    prefixIcon: Icons.calendar_month_outlined,
-                    items: yearOptions,
-                    itemLabel: (y) => y,
-                    onChanged: (val) {
-                      setState(() {
-                        targetYear = (val == 'All Academic Years') ? null : val;
-                      });
-                    },
-                  ),
-                ],
-              ),
+            TargetAudienceCard(
+              subtitle: 'Select who should see this gallery',
+              department: department,
+              departmentOptions: departmentOptions,
+              onDepartmentChanged: (val) => setState(() => department = val),
+              targetYear: targetYear ?? 'All Academic Years',
+              yearOptions: yearOptions,
+              onYearChanged: (val) {
+                setState(() {
+                  targetYear = (val == 'All Academic Years') ? null : val;
+                });
+              },
             ),
             const SizedBox(height: 14),
 
@@ -349,16 +314,12 @@ class _CreateGalleryModalState extends State<CreateGalleryModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Gallery Photos',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
+                  const AttachmentsCardHeader(
+                    title: 'Attachments',
+                    subtitle: 'Upload 3 to 6 gallery photos',
+                    icon: Icons.add_photo_alternate_outlined,
                   ),
                   const SizedBox(height: 14),
-
                   MultiImagePickerField(
                     minImages: _minImages,
                     maxImages: _maxImages,
