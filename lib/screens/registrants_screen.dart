@@ -98,10 +98,18 @@ class _RegistrantsScreenState extends State<RegistrantsScreen> {
 
     final submissions = service.submissionsForPost(post.id);
     final count = submissions.length;
+    final registeredCount =
+        count > post.registeredUserIds.length ? count : post.registeredUserIds.length;
     final maxSeats = post.maxParticipants;
-    final capacityPercent = maxSeats != null && maxSeats > 0
-        ? (count / maxSeats).clamp(0.0, 1.0)
-        : 1.0;
+    final remainingSeats =
+        maxSeats != null ? (maxSeats - registeredCount).clamp(0, maxSeats) : null;
+    final int? remainingPercent = (maxSeats != null && maxSeats > 0 && remainingSeats != null)
+        ? (remainingSeats == 0
+            ? 0
+            : (registeredCount == 0
+                ? 100
+                : ((remainingSeats / maxSeats) * 100).floor().clamp(1, 99)))
+        : null;
 
     // Collect departments for quick filtering
     final departments = <String>{'All'};
@@ -286,16 +294,22 @@ class _RegistrantsScreenState extends State<RegistrantsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              maxSeats != null ? '${(capacityPercent * 100).toInt()}%' : 'N/A',
+                              maxSeats != null
+                                  ? '$remainingSeats / $maxSeats'
+                                  : 'N/A',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
-                            const Text(
-                              'Capacity',
-                              style: TextStyle(color: Colors.white70, fontSize: 11),
+                            Text(
+                              remainingPercent != null
+                                  ? 'Capacity Left ($remainingPercent%)'
+                                  : 'Capacity',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white70, fontSize: 11),
                             ),
                           ],
                         ),
