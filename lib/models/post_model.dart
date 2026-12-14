@@ -69,8 +69,10 @@ class PostModel {
   final int saveCount;
   final int congratulateCount;
   final int likeCount;
+  final int viewCount;
   final List<String> congratulatedUserIds;
   final List<String> likedUserIds;
+  final List<String> viewedUserIds;
   
   // Optional Event/Workshop details
   final String? venue;
@@ -103,8 +105,10 @@ class PostModel {
     this.saveCount = 0,
     this.congratulateCount = 0,
     this.likeCount = 0,
+    this.viewCount = 0,
     this.congratulatedUserIds = const [],
     this.likedUserIds = const [],
+    this.viewedUserIds = const [],
     this.venue,
     this.eventDate,
     this.registrationDeadline,
@@ -117,6 +121,8 @@ class PostModel {
   bool get isEvent => category == PostCategory.event || category == PostCategory.workshop;
   int get currentRegistrations => registeredUserIds.length;
   bool get isRegistrationFull => maxParticipants != null && currentRegistrations >= maxParticipants!;
+  int get effectiveViewCount =>
+      viewCount > viewedUserIds.length ? viewCount : viewedUserIds.length;
 
   PostModel copyWith({
     String? id,
@@ -125,6 +131,7 @@ class PostModel {
     PostCategory? category,
     String? department,
     String? targetYear,
+    bool clearTargetYear = false,
     String? authorName,
     UserRole? authorRole,
     String? authorId,
@@ -138,8 +145,10 @@ class PostModel {
     int? saveCount,
     int? congratulateCount,
     int? likeCount,
+    int? viewCount,
     List<String>? congratulatedUserIds,
     List<String>? likedUserIds,
+    List<String>? viewedUserIds,
     String? venue,
     DateTime? eventDate,
     DateTime? registrationDeadline,
@@ -154,7 +163,7 @@ class PostModel {
       description: description ?? this.description,
       category: category ?? this.category,
       department: department ?? this.department,
-      targetYear: targetYear ?? this.targetYear,
+      targetYear: clearTargetYear ? null : (targetYear ?? this.targetYear),
       authorName: authorName ?? this.authorName,
       authorRole: authorRole ?? this.authorRole,
       authorId: authorId ?? this.authorId,
@@ -168,9 +177,11 @@ class PostModel {
       saveCount: saveCount ?? this.saveCount,
       congratulateCount: congratulateCount ?? this.congratulateCount,
       likeCount: likeCount ?? this.likeCount,
+      viewCount: viewCount ?? this.viewCount,
       congratulatedUserIds:
           congratulatedUserIds ?? this.congratulatedUserIds,
       likedUserIds: likedUserIds ?? this.likedUserIds,
+      viewedUserIds: viewedUserIds ?? this.viewedUserIds,
       venue: venue ?? this.venue,
       eventDate: eventDate ?? this.eventDate,
       registrationDeadline: registrationDeadline ?? this.registrationDeadline,

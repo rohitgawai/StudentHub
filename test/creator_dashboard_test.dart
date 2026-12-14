@@ -7,6 +7,7 @@ import 'package:student_hub/models/user_model.dart';
 import 'package:student_hub/screens/dashboards/event_host_dashboard_screen.dart';
 import 'package:student_hub/screens/dashboards/faculty_dashboard_screen.dart';
 import 'package:student_hub/services/mock_data_service.dart';
+import 'package:student_hub/widgets/edit_post_dialog.dart';
 import 'package:student_hub/widgets/managed_post_card.dart';
 
 void main() {
@@ -68,7 +69,7 @@ void main() {
       expect(deleted, isTrue);
     });
 
-    testWidgets('renders notice summary with Preview, Edit, and Delete',
+    testWidgets('renders notice summary with views count, Edit, and Delete',
         (tester) async {
       final noticePost = PostModel(
         id: 'not_1',
@@ -83,6 +84,7 @@ void main() {
         timestamp: DateTime.now(),
         likeCount: 14,
         saveCount: 7,
+        viewCount: 23,
         isPinned: true,
       );
 
@@ -102,14 +104,15 @@ void main() {
       expect(find.text('Academic'), findsOneWidget);
       expect(find.text('Pinned'), findsOneWidget);
       expect(find.text('CSE • 3rd Year'), findsOneWidget);
-      expect(find.text('Preview'), findsOneWidget);
+      expect(find.text('Preview'), findsNothing);
+      expect(find.text('23 views'), findsOneWidget);
       expect(find.text('14'), findsOneWidget);
       expect(find.text('7'), findsOneWidget);
     });
   });
 
   group('Faculty & Host Dashboards', () {
-    testWidgets('FacultyDashboardScreen renders KPIs, tabs, filters, and FAB',
+    testWidgets('FacultyDashboardScreen renders KPIs, tabs, and filters without create or top-right analytics buttons',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -128,16 +131,19 @@ void main() {
       expect(find.text('Hosted Events'), findsOneWidget);
       expect(find.text('Registrations'), findsOneWidget);
       expect(find.text('Notices & Media'), findsOneWidget);
-      expect(find.text('Analytics & Export'), findsOneWidget);
+      expect(find.text('Analytics'), findsOneWidget);
+      expect(find.text('Analytics & Export'), findsNothing);
       expect(find.text('All'), findsOneWidget);
       expect(find.text('Upcoming'), findsOneWidget);
       expect(find.text('Past'), findsOneWidget);
-      expect(find.text('Create'), findsOneWidget);
+      expect(find.text('Create'), findsNothing);
+      expect(find.text('New Post'), findsNothing);
+      expect(find.byTooltip('Analytics & Export'), findsNothing);
 
       service.dispose();
     });
 
-    testWidgets('EventHostDashboardScreen renders Engagement KPI and tabs',
+    testWidgets('EventHostDashboardScreen renders Engagement KPI and tabs without create or top-right analytics buttons',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -158,6 +164,95 @@ void main() {
       expect(find.text('Hosted Events'), findsOneWidget);
       expect(find.text('Registrations'), findsOneWidget);
       expect(find.text('Engagement'), findsOneWidget);
+      expect(find.text('Create'), findsNothing);
+      expect(find.text('New Post'), findsNothing);
+      expect(find.byTooltip('Analytics & Export'), findsNothing);
+
+      service.dispose();
+    });
+  });
+
+  group('EditPostDialog', () {
+    testWidgets(
+        'omits link/form editor and updates title, description, department, and academic year',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final service = MockDataService();
+      final post = PostModel(
+        id: 'edit-1',
+        title: 'Old Title',
+        description: 'Old Description',
+        category: PostCategory.academic,
+        department: 'All Departments',
+        targetYear: 'Second Year',
+        authorName: 'Faculty',
+        authorRole: UserRole.faculty,
+        authorId: 'f1',
+        timestamp: DateTime(2026, 8, 1),
+      );
+
+      PostModel? result;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<MockDataService>.value(
+          value: service,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => ElevatedButton(
+                  onPressed: () async {
+                    result = await showEditPostDialog(
+                      ctx,
+                      post: post,
+                      accent: const Color(0xFF312E81),
+                    );
+                  },
+                  child: const Text('Open Edit'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('+ Add Link'), findsNothing);
+      expect(find.text('+ Add Form'), findsNothing);
+      expect(find.text('Target Department'), findsOneWidget);
+      expect(find.text('Target Academic Year'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Title'),
+        'Updated Title',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Description'),
+        'Updated Description',
+      );
+
+      final dept = service.config.departments.first;
+      await tester.tap(find.text('All Departments'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(dept).last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Second Year'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All Academic Years').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save Changes'));
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      expect(result!.title, 'Updated Title');
+      expect(result!.description, 'Updated Description');
+      expect(result!.department, dept);
+      expect(result!.targetYear, isNull);
 
       service.dispose();
     });

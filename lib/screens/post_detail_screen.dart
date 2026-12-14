@@ -13,6 +13,9 @@ class PostDetailScreen extends StatelessWidget {
   const PostDetailScreen({super.key, required this.postId});
 
   static Future<void> navigateTo(BuildContext context, String postId) {
+    try {
+      context.read<MockDataService>().recordPostView(postId);
+    } catch (_) {}
     return Navigator.of(context).push(
       MaterialPageRoute(
         builder: (ctx) => PostDetailScreen(postId: postId),

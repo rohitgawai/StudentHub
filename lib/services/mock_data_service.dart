@@ -255,8 +255,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             saveCount: math.max(_posts[idx].saveCount, seed.saveCount),
             likeCount: math.max(_posts[idx].likeCount, seed.likeCount),
             congratulateCount: math.max(_posts[idx].congratulateCount, seed.congratulateCount),
+            viewCount: math.max(_posts[idx].viewCount, seed.viewCount),
             likedUserIds: _posts[idx].likedUserIds,
             congratulatedUserIds: _posts[idx].congratulatedUserIds,
+            viewedUserIds: _posts[idx].viewedUserIds,
             registeredUserIds: _posts[idx].registeredUserIds,
             authorAvatarUrl: seed.authorAvatarUrl,
             imageUrl: seed.imageUrl,
@@ -3438,10 +3440,13 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       saveCount: row['save_count'] as int? ?? 0,
       congratulateCount: row['congratulate_count'] as int? ?? 0,
       likeCount: row['like_count'] as int? ?? 0,
+      viewCount: row['view_count'] as int? ?? 0,
       congratulatedUserIds: ((row['congratulated_user_ids'] as List?) ??
               const [])
           .cast<String>(),
       likedUserIds: ((row['liked_user_ids'] as List?) ?? const []).cast<
+          String>(),
+      viewedUserIds: ((row['viewed_user_ids'] as List?) ?? const []).cast<
           String>(),
       venue: row['venue'] as String?,
       eventDate: _parseDate(row['event_date']),
@@ -3540,8 +3545,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       'save_count': p.saveCount,
       'congratulate_count': p.congratulateCount,
       'like_count': p.likeCount,
+      'view_count': p.viewCount,
       'congratulated_user_ids': p.congratulatedUserIds,
       'liked_user_ids': p.likedUserIds,
+      'viewed_user_ids': p.viewedUserIds,
       'venue': p.venue,
       'event_date': p.eventDate?.toIso8601String(),
       'registration_deadline': p.registrationDeadline?.toIso8601String(),
@@ -3622,7 +3629,19 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         );
       }
       final row = _rowFromPost(stored);
-      await client.from('posts').upsert(row, onConflict: 'id');
+      try {
+        await client.from('posts').upsert(row, onConflict: 'id');
+      } on PostgrestException catch (e) {
+        final msg = e.message.toLowerCase();
+        if (msg.contains('view_count') || msg.contains('viewed_user_ids')) {
+          final fallbackRow = Map<String, dynamic>.from(row)
+            ..remove('view_count')
+            ..remove('viewed_user_ids');
+          await client.from('posts').upsert(fallbackRow, onConflict: 'id');
+        } else {
+          rethrow;
+        }
+      }
       try {
         client.channel('public:posts').sendBroadcastMessage(
           event: 'post_sync',
@@ -4940,6 +4959,26 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       timestamp: post.timestamp,
       relatedPostId: post.id,
     );
+  }
+
+  void recordPostView(String postId) {
+    final idx = _posts.indexWhere((p) => p.id == postId);
+    if (idx == -1) return;
+    final post = _posts[idx];
+    final uid = currentUser.id.trim();
+    if (uid.isEmpty || post.authorId == uid) return;
+    if (post.viewedUserIds.contains(uid)) return;
+
+    final updatedIds = List<String>.from(post.viewedUserIds)..add(uid);
+    final updatedCount = math.max(post.viewCount + 1, updatedIds.length);
+    final updated = post.copyWith(
+      viewCount: updatedCount,
+      viewedUserIds: updatedIds,
+    );
+    _posts[idx] = updated;
+    notifyListeners();
+    _persistPost(updated);
+    _scheduleLocalSave();
   }
 
   void updatePost(PostModel updatedPost) {

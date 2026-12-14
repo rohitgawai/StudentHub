@@ -70,19 +70,11 @@ class _CreatorDashboardViewState extends State<CreatorDashboardView>
     BuildContext context,
     PostModel post,
   ) async {
-    final updated = await showEditPostDialog(
+    await showEditPostDialog(
       context,
       post: post,
       accent: _accent,
     );
-    if (updated != null && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Post updated successfully!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    }
   }
 
   Future<void> _confirmDelete(
@@ -132,91 +124,6 @@ class _CreatorDashboardViewState extends State<CreatorDashboardView>
     showDialog(
       context: context,
       builder: (_) => modal,
-    );
-  }
-
-  void _showCreateSheet(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Create & Publish',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Choose what you want to share with the campus',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _CreateOptionTile(
-                icon: Icons.celebration_rounded,
-                color: const Color(0xFF4F46E5),
-                title: 'Event or Workshop',
-                subtitle: 'Host sessions with seat limits & registration forms',
-                isDark: isDark,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _openCreateDialog(const CreateEventModal());
-                },
-              ),
-              const SizedBox(height: 10),
-              _CreateOptionTile(
-                icon: Icons.campaign_rounded,
-                color: const Color(0xFF0284C7),
-                title: 'Notice or Announcement',
-                subtitle: 'Share academic updates, deadlines & achievements',
-                isDark: isDark,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _openCreateDialog(const CreatePostModal());
-                },
-              ),
-              const SizedBox(height: 10),
-              _CreateOptionTile(
-                icon: Icons.collections_rounded,
-                color: const Color(0xFF059669),
-                title: 'Photo Gallery',
-                subtitle: 'Publish event highlights & campus photo albums',
-                isDark: isDark,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _openCreateDialog(const CreateGalleryModal());
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -293,16 +200,6 @@ class _CreatorDashboardViewState extends State<CreatorDashboardView>
 
     return Scaffold(
       backgroundColor: scaffoldBg,
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _accent,
-        foregroundColor: Colors.white,
-        onPressed: () => _showCreateSheet(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Create',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
       body: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) => [
           SliverAppBar(
@@ -328,20 +225,6 @@ class _CreatorDashboardViewState extends State<CreatorDashboardView>
                 ),
               ],
             ),
-            actions: [
-              IconButton(
-                tooltip: 'Analytics & Export',
-                icon: const Icon(Icons.analytics_outlined),
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const RegistrationStatsScreen(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 4),
-            ],
           ),
 
           // Collapsible KPI Hero Card
@@ -361,7 +244,6 @@ class _CreatorDashboardViewState extends State<CreatorDashboardView>
                   ),
                 );
               },
-              onQuickCreate: () => _showCreateSheet(context),
             ),
           ),
 
@@ -689,7 +571,6 @@ class _KpiHeroCard extends StatelessWidget {
   final int thirdMetricValue;
   final String thirdMetricLabel;
   final VoidCallback onOpenAnalytics;
-  final VoidCallback onQuickCreate;
 
   const _KpiHeroCard({
     required this.eventsCount,
@@ -697,7 +578,6 @@ class _KpiHeroCard extends StatelessWidget {
     required this.thirdMetricValue,
     required this.thirdMetricLabel,
     required this.onOpenAnalytics,
-    required this.onQuickCreate,
   });
 
   @override
@@ -747,91 +627,51 @@ class _KpiHeroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
+          SizedBox(
+            width: double.infinity,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: onOpenAnalytics,
+                child: Ink(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
-                    onTap: onOpenAnalytics,
-                    child: Ink(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.analytics_outlined,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                          SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              'Analytics & Export',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: onQuickCreate,
-                  child: Ink(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_rounded,
-                          color: Color(0xFF1E1B4B),
-                          size: 16,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          'New Post',
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.analytics_outlined,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Analytics',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Color(0xFF1E1B4B),
+                            color: Colors.white,
                             fontSize: 12,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -955,80 +795,6 @@ class _FilterChipButton extends StatelessWidget {
             color: selected
                 ? Colors.white
                 : (isDark ? Colors.white70 : const Color(0xFF475569)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CreateOptionTile extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  const _CreateOptionTile({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.isDark,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: color, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color:
-                            isDark ? Colors.white60 : const Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-              ),
-            ],
           ),
         ),
       ),

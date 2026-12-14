@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/form_models.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
 import 'custom_dropdown.dart';
-import 'link_form_editor.dart';
 
-/// Shared edit dialog for the Host & Faculty dashboards: title + description,
-/// plus the Links & Form editor. Pops with the fully updated [PostModel].
+/// Shared edit dialog for the Host & Faculty dashboards: title, description,
+/// target department, and target academic year. Pops with the updated [PostModel].
 Future<PostModel?> showEditPostDialog(
   BuildContext context, {
   required PostModel post,
@@ -33,8 +31,7 @@ class EditPostDialog extends StatefulWidget {
 class _EditPostDialogState extends State<EditPostDialog> {
   late final TextEditingController _titleCtrl;
   late final TextEditingController _descCtrl;
-  late List<PostLink> _links;
-  FormDefinition? _form;
+  late String _department;
   String? _targetYear;
 
   @override
@@ -42,9 +39,18 @@ class _EditPostDialogState extends State<EditPostDialog> {
     super.initState();
     _titleCtrl = TextEditingController(text: widget.post.title);
     _descCtrl = TextEditingController(text: widget.post.description);
-    _links = List.of(widget.post.links);
-    _form = widget.post.form;
-    _targetYear = widget.post.targetYear;
+    final rawDept = widget.post.department.trim();
+    _department =
+        (rawDept.isEmpty || MockDataService.isAllDepartments(rawDept))
+            ? 'All Departments'
+            : rawDept;
+    final rawYear = widget.post.targetYear?.trim();
+    _targetYear = (rawYear == null ||
+            rawYear.isEmpty ||
+            rawYear.toLowerCase() == 'all' ||
+            rawYear.toLowerCase() == 'all academic years')
+        ? null
+        : rawYear;
   }
 
   @override
@@ -62,9 +68,9 @@ class _EditPostDialogState extends State<EditPostDialog> {
     final updated = widget.post.copyWith(
       title: _titleCtrl.text.trim(),
       description: _descCtrl.text.trim(),
+      department: _department,
       targetYear: _targetYear,
-      links: _links,
-      form: _form,
+      clearTargetYear: _targetYear == null,
     );
     dataService.updatePost(updated);
     Navigator.of(context).pop(updated);
@@ -79,12 +85,28 @@ class _EditPostDialogState extends State<EditPostDialog> {
   @override
   Widget build(BuildContext context) {
     final dataService = Provider.of<MockDataService>(context, listen: false);
-    final yearOptions = ['All Academic Years', ...dataService.config.academicYears];
+    final departmentOptions = [
+      'All Departments',
+      ...dataService.config.departments,
+    ];
+    if (!departmentOptions.contains(_department)) {
+      departmentOptions.add(_department);
+    }
+    final selectableYears = dataService.config.academicYears
+        .where((y) => y.trim().toLowerCase() != 'postgraduate')
+        .toList();
+    final yearOptions = ['All Academic Years', ...selectableYears];
+    if (_targetYear != null && !yearOptions.contains(_targetYear!)) {
+      yearOptions.add(_targetYear!);
+    }
+    final dialogTitle = widget.post.isEvent
+        ? 'Event/Workshop'
+        : (widget.post.category == PostCategory.gallery ? 'Gallery' : 'Post');
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: Text(
-        '✏️ Edit ${widget.post.isEvent ? 'Event/Workshop' : 'Post'}',
+        '✏️ Edit $dialogTitle',
         style: const TextStyle(fontSize: 17),
       ),
       content: SingleChildScrollView(
@@ -110,6 +132,19 @@ class _EditPostDialogState extends State<EditPostDialog> {
             ),
             const SizedBox(height: 12),
             CustomDropdownField<String>(
+              value: _department,
+              labelText: 'Target Department',
+              prefixIcon: Icons.school_outlined,
+              items: departmentOptions,
+              itemLabel: (d) => d,
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => _department = val);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            CustomDropdownField<String>(
               value: _targetYear ?? 'All Academic Years',
               labelText: 'Target Academic Year',
               prefixIcon: Icons.calendar_month_outlined,
@@ -117,18 +152,10 @@ class _EditPostDialogState extends State<EditPostDialog> {
               itemLabel: (y) => y,
               onChanged: (val) {
                 setState(() {
-                  _targetYear = (val == 'All Academic Years') ? null : val;
+                  _targetYear =
+                      (val == null || val == 'All Academic Years') ? null : val;
                 });
               },
-            ),
-            const SizedBox(height: 16),
-            LinkFormEditor(
-              initialLinks: _links,
-              initialForm: _form,
-              accent: widget.accent,
-              initialFormLabel: widget.post.title,
-              onLinksChanged: (links) => _links = links,
-              onFormChanged: (form) => _form = form,
             ),
           ],
         ),

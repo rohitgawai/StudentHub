@@ -302,19 +302,36 @@ class ManagedPostCard extends StatelessWidget {
                         ),
                       )
                     else
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: mutedText,
-                          visualDensity: VisualDensity.compact,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
                         ),
-                        onPressed: openPreview,
-                        icon: const Icon(Icons.visibility_outlined, size: 16),
-                        label: const Text(
-                          'Preview',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        decoration: BoxDecoration(
+                          color: (isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A))
+                              .withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.visibility_outlined,
+                              size: 16,
+                              color: mutedText,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${post.effectiveViewCount} ${post.effectiveViewCount == 1 ? 'view' : 'views'}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: mutedText,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     const Spacer(),

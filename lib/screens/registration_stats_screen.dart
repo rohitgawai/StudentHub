@@ -3,12 +3,11 @@ import 'package:provider/provider.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
 import '../utils/date_formatter.dart';
-import '../utils/form_export.dart';
 import 'registrants_screen.dart';
 
 /// Entry screen for host/faculty: every event/workshop/post of theirs that
 /// has registrations or form responses, with counts, capacity progress bars,
-/// search, and direct PDF/CSV export.
+/// and search.
 class RegistrationStatsScreen extends StatefulWidget {
   const RegistrationStatsScreen({super.key});
 
@@ -19,7 +18,6 @@ class RegistrationStatsScreen extends StatefulWidget {
 
 class _RegistrationStatsScreenState extends State<RegistrationStatsScreen> {
   String _searchQuery = '';
-  bool _isExporting = false;
 
   List<PostModel> _buildRows(MockDataService service) {
     final user = service.currentUser;
@@ -38,66 +36,6 @@ class _RegistrationStatsScreenState extends State<RegistrationStatsScreen> {
     final subCount = service.submissionsForPost(post.id).length;
     final regCount = post.registeredUserIds.length;
     return regCount > subCount ? regCount : subCount;
-  }
-
-  Future<void> _exportAll(
-    MockDataService service,
-    List<PostModel> rows,
-    ExportFormat format,
-  ) async {
-    if (rows.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No registration data to export.')),
-      );
-      return;
-    }
-
-    setState(() => _isExporting = true);
-    try {
-      int savedCount = 0;
-      for (final post in rows) {
-        final subs = service.submissionsForPost(post.id);
-        if (subs.isEmpty) continue;
-        await saveRegistrantExportDirectly(
-          post: post,
-          submissions: subs,
-          format: format,
-          collegeName: 'StudentHub',
-        );
-        savedCount++;
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '📥 $savedCount ${format.name.toUpperCase()} ${savedCount == 1 ? "report" : "reports"} saved to Downloads folder',
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: const Color(0xFF059669),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.redAccent),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isExporting = false);
-    }
   }
 
   @override
@@ -138,88 +76,6 @@ class _RegistrationStatsScreenState extends State<RegistrationStatsScreen> {
         foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
         elevation: 0,
         scrolledUnderElevation: 1,
-        actions: [
-          if (_isExporting)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            PopupMenuButton<ExportFormat>(
-              tooltip: 'Export Registrations',
-              onSelected: (format) => _exportAll(service, allRows, format),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF818CF8).withValues(alpha: 0.2)
-                      : const Color(0xFF1E1B4B).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF818CF8).withValues(alpha: 0.4)
-                        : const Color(0xFF1E1B4B).withValues(alpha: 0.2),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.download_rounded,
-                      size: 16,
-                      color: isDark ? const Color(0xFF818CF8) : const Color(0xFF1E1B4B),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Export',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFF818CF8) : const Color(0xFF1E1B4B),
-                      ),
-                    ),
-                    Icon(
-                      Icons.arrow_drop_down,
-                      size: 16,
-                      color: isDark ? const Color(0xFF818CF8) : const Color(0xFF1E1B4B),
-                    ),
-                  ],
-                ),
-              ),
-              itemBuilder: (ctx) => [
-                PopupMenuItem(
-                  value: ExportFormat.pdf,
-                  child: Row(
-                    children: const [
-                      Icon(Icons.picture_as_pdf, color: Colors.red, size: 18),
-                      SizedBox(width: 10),
-                      Text('Download as PDF', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: ExportFormat.csv,
-                  child: Row(
-                    children: const [
-                      Icon(Icons.table_chart, color: Colors.green, size: 18),
-                      SizedBox(width: 10),
-                      Text('Download as CSV', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-        ],
       ),
       body: allRows.isEmpty
           ? Center(

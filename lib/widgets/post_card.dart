@@ -60,6 +60,17 @@ class PostCard extends StatefulWidget {
 class _PostCardState extends State<PostCard> {
   bool _pressed = false;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        context.read<MockDataService>().recordPostView(widget.post.id);
+      } catch (_) {}
+    });
+  }
+
   Color get _categoryColor =>
       widget.config.colorForCategory(widget.post.category);
 
