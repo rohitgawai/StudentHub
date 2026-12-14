@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -5,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import '../models/post_model.dart';
 import '../services/ai_service.dart';
+import '../services/analytics_service.dart';
 import '../services/mock_data_service.dart';
 import 'post_detail_screen.dart';
 import 'user_profile_screen.dart';
@@ -94,6 +96,7 @@ class _StudentHubAiScreenState extends State<StudentHubAiScreen>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
     _initWelcomeMessage();
+    unawaited(AnalyticsService.instance.logScreen('StudentHubAI'));
   }
 
   @override
@@ -199,6 +202,7 @@ class _StudentHubAiScreenState extends State<StudentHubAiScreen>
     _pulseController.repeat(reverse: true);
 
     try {
+      unawaited(AnalyticsService.instance.logEvent('ai_chat_message'));
       final aiResponse = await AiService.instance.ask(
         query: query,
         posts: allPosts,

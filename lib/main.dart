@@ -9,6 +9,7 @@ import 'models/user_model.dart';
 import 'services/mock_data_service.dart';
 import 'services/local_store_service.dart';
 import 'services/push_service.dart';
+import 'services/analytics_service.dart';
 import 'services/update_service.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
@@ -63,6 +64,16 @@ Future<void> _initBackend(MockDataService dataService) async {
   } catch (e) {
     debugPrint('StudentHub: push init failed: $e');
   }
+  await AnalyticsService.instance.init();
+  if (!dataService.isLoggedOut && dataService.currentUser.id.isNotEmpty) {
+    final user = dataService.currentUser;
+    await AnalyticsService.instance.setUser(
+      userId: user.id,
+      role: user.roles.map((r) => r.name).join(','),
+      department: user.department,
+      year: user.year,
+    );
+  }
 }
 
 class StudentHubApp extends StatelessWidget {
@@ -80,6 +91,7 @@ class StudentHubApp extends StatelessWidget {
       themeMode: themeMode,
       themeAnimationDuration: const Duration(milliseconds: 350),
       themeAnimationCurve: Curves.easeInOut,
+      navigatorObservers: [AnalyticsService.instance.observer],
       builder: (context, child) {
         return MediaQuery.withClampedTextScaling(
           minScaleFactor: 0.95,
@@ -151,6 +163,10 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
       }
     } else {
       setState(() => currentIndex = idx);
+      const tabNames = ['HomeFeed', 'Events', 'Discover', 'Profile'];
+      if (idx >= 0 && idx < tabNames.length) {
+        unawaited(AnalyticsService.instance.logScreen(tabNames[idx]));
+      }
     }
   }
 

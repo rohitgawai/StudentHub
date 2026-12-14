@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/post_model.dart';
 import '../models/user_model.dart';
+import '../services/analytics_service.dart';
 import '../services/mock_data_service.dart';
 import '../screens/post_detail_screen.dart';
 import 'post_card.dart';
@@ -13,6 +15,13 @@ class PostDetailModal extends StatelessWidget {
   const PostDetailModal({super.key, required this.postId});
 
   static Future<void> show(BuildContext context, String postId) {
+    unawaited(AnalyticsService.instance.logScreen('PostDetail'));
+    unawaited(
+      AnalyticsService.instance.logEvent(
+        'view_post_detail',
+        parameters: {'post_id': postId},
+      ),
+    );
     return PostDetailScreen.navigateTo(context, postId);
   }
 

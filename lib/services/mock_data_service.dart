@@ -14,6 +14,7 @@ import '../models/role_request_model.dart';
 import '../models/notification_model.dart';
 import '../models/form_models.dart';
 import 'local_store_service.dart';
+import 'analytics_service.dart';
 import 'update_service.dart';
 
 /// Which password interaction the login form must show next.
@@ -1293,6 +1294,15 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       userId: serverRow['user_id']?.toString() ?? currentUser.id,
       deviceId: deviceId,
     );
+    unawaited(
+      AnalyticsService.instance.setUser(
+        userId: currentUser.id,
+        role: currentUser.roles.map((r) => r.name).join(','),
+        department: currentUser.department,
+        year: currentUser.year,
+      ),
+    );
+    unawaited(AnalyticsService.instance.logEvent('login'));
   }
 
   /// Resets an existing account password. Only succeeds when called from the
@@ -1588,6 +1598,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     logoutReason = reason;
     wasLoggedOutFromAnotherDevice = fromAnotherDevice;
     _syncedDeviceId = null;
+    unawaited(AnalyticsService.instance.logEvent('logout'));
+    unawaited(AnalyticsService.instance.clearUser());
     if (fromAnotherDevice) {
       // Never offer "Continue as..." when another device actively owns the session
       lastKnownUser = null;
@@ -4151,6 +4163,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         userLiked.add(postId);
       }
       newCount = newCount + 1;
+      unawaited(
+        AnalyticsService.instance.logEvent(
+          'appreciate_post',
+          parameters: {'post_id': postId, 'category': post.category.name},
+        ),
+      );
 
       // Broadcast like to the creator's device only (never self-notify)
       if (post.authorId != currentUser.id &&
@@ -4621,6 +4639,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     _scheduleLocalSave();
     unawaited(_persistFormSubmission(submission));
+    unawaited(
+      AnalyticsService.instance.logEvent(
+        'submit_form',
+        parameters: {'post_id': post.id, 'is_event': isEvent ? 1 : 0},
+      ),
+    );
     return true;
   }
 
@@ -4843,6 +4867,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _notifications.insert(0, _postNotification(newPost, publishedByMe: true));
     _invalidateDataCaches();
     notifyListeners();
+    unawaited(
+      AnalyticsService.instance.logEvent(
+        newPost.isEvent ? 'create_event' : 'create_post',
+        parameters: {'category': newPost.category.name},
+      ),
+    );
     if (_client == null) {
       // No backend reachable at publish time: the post stays on this device
       // only and is never uploaded on a later sync.

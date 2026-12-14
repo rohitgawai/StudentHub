@@ -33,6 +33,11 @@ class AdminSupabaseService extends ChangeNotifier {
   List<ReportedContentModel> _reportedPosts = [];
   List<ReportedContentModel> get reportedPosts => _reportedPosts;
 
+  AdminAnalyticsSummary? _analyticsSummary;
+  AdminAnalyticsSummary? get analyticsSummary => _analyticsSummary;
+  bool _isLoadingAnalytics = false;
+  bool get isLoadingAnalytics => _isLoadingAnalytics;
+
   // Persistent set of deleted user IDs to prevent re-appearance
   final Set<String> _deletedUserIds = {};
 
@@ -657,10 +662,116 @@ class AdminSupabaseService extends ChangeNotifier {
     }
   }
 
+  /// Aggregates post, appreciation, and form submission metrics from Supabase
+  /// for the Analytics tab. User demographic breakdowns are derived from
+  /// [allUsers] in memory.
+  Future<void> fetchAnalytics() async {
+    _isLoadingAnalytics = true;
+    notifyListeners();
+    try {
+      List<Map<String, dynamic>> postsList = [];
+      try {
+        final postsRes = await _client
+            .from('posts')
+            .select('id, category, like_count, created_at');
+        postsList =
+            (postsRes as List<dynamic>).cast<Map<String, dynamic>>();
+      } catch (e) {
+        debugPrint('fetchAnalytics posts error: $e');
+      }
+
+      List<Map<String, dynamic>> subsList = [];
+      try {
+        final submissionsRes = await _client
+            .from('form_submissions')
+            .select('id, submitted_at, updated_at');
+        subsList =
+            (submissionsRes as List<dynamic>).cast<Map<String, dynamic>>();
+      } catch (e) {
+        debugPrint('fetchAnalytics submissions error: $e');
+      }
+
+      int totalLikes = 0;
+      final Map<String, int> postsByCategory = {};
+      final Map<String, int> dailyPosts = {};
+      final now = DateTime.now();
+
+      for (int i = 6; i >= 0; i--) {
+        final d = now.subtract(Duration(days: i));
+        final key = '${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
+        dailyPosts[key] = 0;
+      }
+
+      for (final p in postsList) {
+        final likes = (p['like_count'] as num?)?.toInt() ?? 0;
+        totalLikes += likes;
+        final cat = (p['category']?.toString() ?? 'other').trim();
+        final label = cat.isEmpty ? 'other' : cat;
+        postsByCategory[label] = (postsByCategory[label] ?? 0) + 1;
+
+        final createdRaw = p['created_at']?.toString();
+        final createdAt = createdRaw != null ? DateTime.tryParse(createdRaw)?.toLocal() : null;
+        if (createdAt != null) {
+          final key =
+              '${createdAt.month.toString().padLeft(2, '0')}/${createdAt.day.toString().padLeft(2, '0')}';
+          if (dailyPosts.containsKey(key)) {
+            dailyPosts[key] = (dailyPosts[key] ?? 0) + 1;
+          }
+        }
+      }
+
+      int submissionsLast7Days = 0;
+      final sevenDaysAgo = now.subtract(const Duration(days: 7));
+      for (final s in subsList) {
+        final createdRaw =
+            (s['submitted_at'] ?? s['updated_at'])?.toString();
+        final createdAt = createdRaw != null ? DateTime.tryParse(createdRaw)?.toLocal() : null;
+        if (createdAt != null && createdAt.isAfter(sevenDaysAgo)) {
+          submissionsLast7Days++;
+        }
+      }
+
+      _analyticsSummary = AdminAnalyticsSummary(
+        totalPosts: postsList.length,
+        totalLikes: totalLikes,
+        totalFormSubmissions: subsList.length,
+        submissionsLast7Days: submissionsLast7Days,
+        postsByCategory: postsByCategory,
+        dailyPosts: dailyPosts,
+        refreshedAt: now,
+      );
+    } catch (e) {
+      debugPrint('fetchAnalytics error: $e');
+    } finally {
+      _isLoadingAnalytics = false;
+      notifyListeners();
+    }
+  }
+
   @override
   void dispose() {
     _presenceChannel?.unsubscribe();
     _broadcastChannel?.unsubscribe();
     super.dispose();
   }
+}
+
+class AdminAnalyticsSummary {
+  final int totalPosts;
+  final int totalLikes;
+  final int totalFormSubmissions;
+  final int submissionsLast7Days;
+  final Map<String, int> postsByCategory;
+  final Map<String, int> dailyPosts;
+  final DateTime refreshedAt;
+
+  const AdminAnalyticsSummary({
+    required this.totalPosts,
+    required this.totalLikes,
+    required this.totalFormSubmissions,
+    required this.submissionsLast7Days,
+    required this.postsByCategory,
+    required this.dailyPosts,
+    required this.refreshedAt,
+  });
 }

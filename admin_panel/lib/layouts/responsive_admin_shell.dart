@@ -5,6 +5,7 @@ import '../theme/admin_theme.dart';
 import '../services/admin_supabase_service.dart';
 import '../services/admin_session.dart';
 import '../screens/dashboard_screen.dart';
+import '../screens/analytics_screen.dart';
 import '../screens/online_users_screen.dart';
 import '../screens/role_requests_screen.dart';
 import '../screens/student_lookup_screen.dart';
@@ -18,6 +19,7 @@ import '../screens/admin_login_screen.dart';
 
 enum AdminTab {
   dashboard,
+  analytics,
   onlineUsers,
   roleRequests,
   studentLookup,
@@ -74,6 +76,8 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
     switch (_currentTab) {
       case AdminTab.dashboard:
         return DashboardScreen(onNavigate: (tab) => setState(() => _currentTab = tab));
+      case AdminTab.analytics:
+        return const AnalyticsScreen();
       case AdminTab.onlineUsers:
         return const OnlineUsersScreen();
       case AdminTab.roleRequests:
@@ -99,6 +103,8 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
     switch (tab) {
       case AdminTab.dashboard:
         return 'Dashboard Overview';
+      case AdminTab.analytics:
+        return 'Campus & Community Analytics';
       case AdminTab.onlineUsers:
         return 'Live Online Active Users';
       case AdminTab.roleRequests:
@@ -310,6 +316,11 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
                   AdminTab.dashboard,
                   Icons.dashboard_rounded,
                   'Dashboard Overview',
+                ),
+                _sidebarNavItem(
+                  AdminTab.analytics,
+                  Icons.insights_rounded,
+                  'Analytics',
                 ),
                 _sidebarNavItem(
                   AdminTab.onlineUsers,
@@ -555,6 +566,7 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               children: [
                 _sidebarNavItem(AdminTab.dashboard, Icons.dashboard_rounded, 'Dashboard Overview'),
+                _sidebarNavItem(AdminTab.analytics, Icons.insights_rounded, 'Analytics'),
                 _sidebarNavItem(AdminTab.onlineUsers, Icons.sensors_rounded, 'Live Online Users', badgeCount: service.onlineUsers.length),
                 _sidebarNavItem(AdminTab.roleRequests, Icons.verified_user_rounded, 'Role Applications'),
                 _sidebarNavItem(AdminTab.studentLookup, Icons.badge_rounded, 'Student Lookup'),
