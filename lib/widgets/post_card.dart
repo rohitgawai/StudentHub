@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../config/app_config.dart';
+import '../models/form_models.dart';
 import '../models/post_model.dart';
 import '../models/user_model.dart';
 import '../services/mock_data_service.dart';
@@ -59,6 +60,7 @@ class PostCard extends StatefulWidget {
 
 class _PostCardState extends State<PostCard> {
   bool _pressed = false;
+  bool _resourcesExpanded = false;
 
   @override
   void initState() {
@@ -180,9 +182,6 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Differentiating Category Top Banner Strip for Events & Workshops
-                  _buildCategoryBannerStrip(post, categoryColor),
-
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                     child: Column(
@@ -453,209 +452,24 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                           _buildEventDetailsBox(post, categoryColor, isDark),
                         ],
 
-                        // Modern PDF Attachment Tile
-                        if (post.attachments.isNotEmpty) ...[
+                        // Compact Additional Resources (PDFs & external links).
+                        // For events, links only appear alongside a registration
+                        // form (the form takes priority on Register); link-only
+                        // events surface their link through the Register button.
+                        if (post.attachments.isNotEmpty ||
+                            (post.links.isNotEmpty &&
+                                (!_isEvent || post.form != null))) ...[
                           const SizedBox(height: 10),
-                          ...post.attachments.map(
-                            (att) => InkWell(
-                              onTap: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (ctx) =>
-                                      PdfViewerModal(attachment: att),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                margin: const EdgeInsets.only(bottom: 6),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0A0A0A)
-                                      : const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? const Color(0xFF262626)
-                                        : const Color(0xFFE2E8F0),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(6),
-                                      decoration: BoxDecoration(
-                                        color: Colors.red.shade900.withValues(alpha: isDark ? 0.3 : 0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(
-                                        Icons.picture_as_pdf_rounded,
-                                        color: Colors.redAccent,
-                                        size: 18,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            att.title,
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.bold,
-                                              color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'Tap to view • ${att.fileSize}',
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: isDark ? const Color(0xFF71717A) : Colors.grey.shade600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                      decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF312E81) : const Color(0xFF1E1B4B),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: const Text(
-                                        'View',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-
-                        // External links. For events the chips only appear
-                        // alongside a registration form (the form takes
-                        // priority on Register); link-only events surface
-                        // their link through the Register button instead.
-                        if (post.links.isNotEmpty &&
-                            (!_isEvent || post.form != null)) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF0A0A0A)
-                                  : categoryColor.withValues(alpha: 0.04),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF262626)
-                                    : categoryColor.withValues(alpha: 0.22),
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                for (int i = 0; i < post.links.length; i++) ...[
-                                  if (i > 0)
-                                    Divider(
-                                      height: 1,
-                                      thickness: 1,
-                                      color: isDark
-                                          ? const Color(0xFF262626)
-                                          : categoryColor.withValues(alpha: 0.14),
-                                    ),
-                                  Builder(
-                                    builder: (context) {
-                                      final link = post.links[i];
-                                      final host = Uri.tryParse(link.url)?.host ?? '';
-                                      final cleanHost = host.startsWith('www.')
-                                          ? host.substring(4)
-                                          : host;
-                                      return InkWell(
-                                        onTap: () => openExternalLink(context, link.url),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 8,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                padding: const EdgeInsets.all(5),
-                                                decoration: BoxDecoration(
-                                                  color: categoryColor.withValues(
-                                                    alpha: isDark ? 0.2 : 0.12,
-                                                  ),
-                                                  borderRadius: BorderRadius.circular(7),
-                                                ),
-                                                child: Icon(
-                                                  Icons.link_rounded,
-                                                  size: 15,
-                                                  color: categoryColor,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    Text(
-                                                      link.label.isEmpty
-                                                          ? 'Open link'
-                                                          : link.label,
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        fontWeight: FontWeight.w700,
-                                                        color: isDark
-                                                            ? Colors.white
-                                                            : const Color(0xFF0F172A),
-                                                      ),
-                                                    ),
-                                                    if (cleanHost.isNotEmpty)
-                                                      Text(
-                                                        cleanHost,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 10,
-                                                          color: isDark
-                                                              ? const Color(0xFF94A3B8)
-                                                              : const Color(0xFF64748B),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Icon(
-                                                Icons.open_in_new_rounded,
-                                                size: 14,
-                                                color: categoryColor,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ],
-                            ),
+                          _buildAdditionalResourcesSection(
+                            context,
+                            post.attachments,
+                            (!_isEvent || post.form != null)
+                                ? post.links
+                                : const <PostLink>[],
+                            post.category == PostCategory.urgent
+                                ? widget.config.urgentColor
+                                : widget.config.eventColor,
+                            isDark,
                           ),
                         ],
 
@@ -774,66 +588,362 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
     );
   }
 
-  Widget _buildCategoryBannerStrip(PostModel post, Color categoryColor) {
-    if (_isWorkshop) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF4338CA), Color(0xFF6366F1)],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
+  Widget _buildAdditionalResourcesSection(
+    BuildContext context,
+    List<PostAttachment> attachments,
+    List<PostLink> links,
+    Color categoryColor,
+    bool isDark,
+  ) {
+    final pdfCount = attachments.length;
+    final linkCount = links.length;
+    final totalCount = pdfCount + linkCount;
+
+    final subtitleParts = <String>[
+      if (pdfCount > 0) '$pdfCount ${pdfCount == 1 ? 'PDF' : 'PDFs'}',
+      if (linkCount > 0) '$linkCount ${linkCount == 1 ? 'Link' : 'Links'}',
+    ];
+    final subtitle = subtitleParts.join(' • ');
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark
+            ? categoryColor.withValues(alpha: 0.08)
+            : categoryColor.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: categoryColor.withValues(alpha: isDark ? 0.30 : 0.22),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _resourcesExpanded = !_resourcesExpanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: categoryColor.withValues(
+                        alpha: isDark ? 0.20 : 0.12,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.attach_file_rounded,
+                      size: 18,
+                      color: categoryColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Additional Resources ($totalCount)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: categoryColor.withValues(
+                        alpha: isDark ? 0.20 : 0.10,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: AnimatedRotation(
+                      turns: _resourcesExpanded ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeInOut,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: categoryColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: categoryColor.withValues(alpha: isDark ? 0.22 : 0.14),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (int i = 0; i < attachments.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 6),
+                        _buildPdfAttachmentTile(
+                          context,
+                          attachments[i],
+                          categoryColor,
+                          isDark,
+                        ),
+                      ],
+                      if (attachments.isNotEmpty && links.isNotEmpty)
+                        const SizedBox(height: 8),
+                      if (links.isNotEmpty)
+                        _buildLinksContainer(
+                          context,
+                          links,
+                          categoryColor,
+                          isDark,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            crossFadeState: _resourcesExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 200),
+            sizeCurve: Curves.easeInOut,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPdfAttachmentTile(
+    BuildContext context,
+    PostAttachment att,
+    Color categoryColor,
+    bool isDark,
+  ) {
+    return InkWell(
+      onTap: () {
+        showDialog(
+          context: context,
+          builder: (ctx) => PdfViewerModal(attachment: att),
+        );
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0A0A0A) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFF262626)
+                : categoryColor.withValues(alpha: 0.18),
           ),
         ),
         child: Row(
-          children: const [
-            Icon(Icons.psychology_alt_rounded, size: 14, color: Colors.white),
-            SizedBox(width: 6),
-            Text(
-              '🎓 Interactive Workshop · Hands-on Learning',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 11,
-                letterSpacing: 0.2,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.red.shade900.withValues(
+                  alpha: isDark ? 0.3 : 0.1,
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.picture_as_pdf_rounded,
+                color: Colors.redAccent,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    att.title,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tap to view • ${att.fileSize}',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: isDark
+                          ? const Color(0xFF71717A)
+                          : Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: categoryColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                'View',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    if (post.isEvent) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF1E1B4B), Color(0xFF312E81)],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ),
+  Widget _buildLinksContainer(
+    BuildContext context,
+    List<PostLink> links,
+    Color categoryColor,
+    bool isDark,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0A0A0A) : Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFF262626)
+              : categoryColor.withValues(alpha: 0.18),
         ),
-        child: Row(
-          children: const [
-            Icon(Icons.event_rounded, size: 14, color: Colors.white),
-            SizedBox(width: 6),
-            Text(
-              '📅 Campus Event · Live & Interactive',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 11,
-                letterSpacing: 0.2,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (int i = 0; i < links.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: isDark
+                    ? const Color(0xFF262626)
+                    : categoryColor.withValues(alpha: 0.14),
               ),
+            Builder(
+              builder: (context) {
+                final link = links[i];
+                final host = Uri.tryParse(link.url)?.host ?? '';
+                final cleanHost =
+                    host.startsWith('www.') ? host.substring(4) : host;
+                return InkWell(
+                  onTap: () => openExternalLink(context, link.url),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: categoryColor.withValues(
+                              alpha: isDark ? 0.2 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Icon(
+                            Icons.link_rounded,
+                            size: 15,
+                            color: categoryColor,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                link.label.isEmpty ? 'Open link' : link.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (cleanHost.isNotEmpty)
+                                Text(
+                                  cleanHost,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.open_in_new_rounded,
+                          size: 14,
+                          color: categoryColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ],
-        ),
-      );
-    }
-
-    return const SizedBox.shrink();
+        ],
+      ),
+    );
   }
 
   Widget _buildEventDetailsBox(PostModel post, Color categoryColor, [bool isDark = false]) {
