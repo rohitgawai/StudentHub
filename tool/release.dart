@@ -221,6 +221,8 @@ void main(List<String> args) async {
       'version_name': versionName,
       'version_code': versionCode,
       'apk_url': publicApkUrl,
+      'storage_path': storageFileName,
+      'is_active': true,
       'file_size_bytes': fileSizeBytes,
       'release_notes': releaseNotes,
       'is_mandatory': isMandatory,
@@ -231,6 +233,64 @@ void main(List<String> args) async {
   if (insertRes.statusCode != 200 && insertRes.statusCode != 201) {
     print('❌ Database insert failed with status ${insertRes.statusCode}: ${insertRes.body}');
     exit(1);
+  }
+
+  // 6.1 Prune older APKs from Supabase Storage while keeping SQL version history
+  print('🧹 Pruning older APKs from [app_releases] storage bucket...');
+  try {
+    final listRes = await http.post(
+      Uri.parse('$supabaseUrl/storage/v1/object/list/app_releases'),
+      headers: {
+        'apikey': supabaseKey,
+        'Authorization': 'Bearer $supabaseKey',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'prefix': '', 'limit': 1000}),
+    );
+
+    if (listRes.statusCode == 200) {
+      final items = jsonDecode(listRes.body) as List;
+      final oldFiles = items
+          .map((e) => e['name']?.toString() ?? '')
+          .where((name) =>
+              name.isNotEmpty &&
+              name != storageFileName &&
+              name.endsWith('.apk'))
+          .toList();
+
+      if (oldFiles.isNotEmpty) {
+        final delRes = await http.delete(
+          Uri.parse('$supabaseUrl/storage/v1/object/app_releases'),
+          headers: {
+            'apikey': supabaseKey,
+            'Authorization': 'Bearer $supabaseKey',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'prefixes': oldFiles}),
+        );
+        if (delRes.statusCode >= 200 && delRes.statusCode < 300) {
+          print('🗑️ Deleted ${oldFiles.length} older APK(s) from storage.');
+        } else {
+          print('⚠️ Could not delete older APKs (${delRes.statusCode}): ${delRes.body}');
+        }
+      } else {
+        print('✓ No older APKs to prune.');
+      }
+    }
+
+    // Mark older app_updates rows as inactive (history preserved in SQL)
+    await http.patch(
+      Uri.parse('$supabaseUrl/rest/v1/app_updates?version_code=lt.$versionCode'),
+      headers: {
+        'apikey': supabaseKey,
+        'Authorization': 'Bearer $supabaseKey',
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal',
+      },
+      body: jsonEncode({'is_active': false}),
+    );
+  } catch (e) {
+    print('⚠️ Storage cleanup notice: $e');
   }
 
   // 7. Register broadcast notification for the update

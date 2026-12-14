@@ -59,9 +59,9 @@ class UpdateService {
   UpdateService._();
   static final UpdateService instance = UpdateService._();
 
-  // Current build numbers (synchronized with pubspec.yaml 1.4.42+75)
-  static const int currentVersionCode = 75;
-  static const String currentVersionName = '1.4.42';
+  // Current build numbers (synchronized with pubspec.yaml 1.4.43+76)
+  static const int currentVersionCode = 76;
+  static const String currentVersionName = '1.4.43';
 
   /// Compares semantic versions e.g. "1.4.10" vs "1.4.9".
   /// Returns > 0 if v1 > v2, < 0 if v1 < v2, 0 if equal.
@@ -104,6 +104,7 @@ class UpdateService {
   /// Initializes realtime listener for incoming OTA release broadcasts.
   /// Update notifications are delivered as push & in-app bell notification text.
   void initialize(BuildContext Function() getContext) {
+    unawaited(_reportCurrentAppVersion());
     try {
       final client = Supabase.instance.client;
       _realtimeChannel = client.channel('app_updates_realtime');
@@ -129,6 +130,24 @@ class UpdateService {
     }
   }
 
+  /// Silently reports the installed app version to Supabase for cross-checking.
+  Future<void> _reportCurrentAppVersion() async {
+    try {
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
+      if (user == null) return;
+      await client.from('user_app_versions').upsert({
+        'user_id': user.id,
+        'version_code': currentVersionCode,
+        'version_name': currentVersionName,
+        'platform': Platform.operatingSystem,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (_) {
+      // Non-critical telemetry; ignore if offline or migration not applied
+    }
+  }
+
   /// Checks Supabase for the latest version and presents the update modal if newer,
   /// or presents the update modal in the 'Already Up to Date' state if already updated.
   Future<AppUpdateInfo?> checkForUpdate(
@@ -141,12 +160,23 @@ class UpdateService {
 
     try {
       final client = Supabase.instance.client;
-      final res = await client
-          .from('app_updates')
-          .select()
-          .order('version_code', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      Map<String, dynamic>? res;
+      try {
+        res = await client
+            .from('app_updates')
+            .select()
+            .eq('is_active', true)
+            .order('version_code', ascending: false)
+            .limit(1)
+            .maybeSingle();
+      } catch (_) {
+        res = await client
+            .from('app_updates')
+            .select()
+            .order('version_code', ascending: false)
+            .limit(1)
+            .maybeSingle();
+      }
 
       _isChecking = false;
       if (res == null) {

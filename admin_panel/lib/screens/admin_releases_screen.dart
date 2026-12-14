@@ -194,11 +194,32 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
         'version_name': versionName,
         'version_code': versionCode,
         'apk_url': apkUrl,
+        'storage_path': storagePath,
+        'is_active': true,
         'file_size_bytes': _selectedFileSize,
         'release_notes': notes,
         'is_mandatory': _isMandatory,
         'created_at': DateTime.now().toUtc().toIso8601String(),
       });
+
+      // 3.1 Prune older APKs from app_releases bucket (keep SQL history intact)
+      try {
+        final objects = await client.storage.from('app_releases').list();
+        final oldPaths = objects
+            .map((o) => o.name)
+            .where((name) =>
+                name.isNotEmpty &&
+                name != storagePath &&
+                name.endsWith('.apk'))
+            .toList();
+        if (oldPaths.isNotEmpty) {
+          await client.storage.from('app_releases').remove(oldPaths);
+        }
+        await client
+            .from('app_updates')
+            .update({'is_active': false})
+            .lt('version_code', versionCode);
+      } catch (_) {}
 
       // 4. Send instant Realtime broadcast to all connected mobile clients
       try {
@@ -651,6 +672,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                 final versionCode = rel['version_code'] ?? 1;
                 final sizeBytes = rel['file_size_bytes'] ?? 0;
                 final isMandatory = rel['is_mandatory'] == true;
+                final isActive = rel['is_active'] != false;
                 final dateStr = rel['created_at'] != null
                     ? rel['created_at'].toString().split('T').first
                     : '';
@@ -678,6 +700,30 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: AdminTheme.primaryLight,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (isActive
+                                    ? AdminTheme.statusOnline
+                                    : Colors.white38)
+                                .withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isActive ? 'IN STORAGE' : 'ARCHIVED',
+                            style: GoogleFonts.inter(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: isActive
+                                  ? AdminTheme.statusOnline
+                                  : Colors.white54,
                             ),
                           ),
                         ),
