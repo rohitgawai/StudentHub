@@ -72,13 +72,13 @@ class PushService {
 
     if (isAppUpdate) {
       triggerAppUpdate.value = true;
-      _maybeSyncAfterPush(message.data);
+      _maybeSyncAfterPush(message.data, title: title, body: body);
       return;
     }
 
     if (type == 'announcement' || (postId != null && postId.startsWith('announcement_'))) {
       openNotifications.value = true;
-      _maybeSyncAfterPush(message.data);
+      _maybeSyncAfterPush(message.data, title: title, body: body);
       return;
     }
 
@@ -92,7 +92,7 @@ class PushService {
         !postId.startsWith('announcement_')) {
       targetPostId.value = postId;
     }
-    _maybeSyncAfterPush(message.data);
+    _maybeSyncAfterPush(message.data, title: title, body: body);
   }
 
   Future<void> init({required MockDataService dataService}) async {
@@ -258,7 +258,10 @@ class PushService {
       String channelDesc = 'Official updates, notifications and campus events';
       Color notifColor = const Color(0xFF1E3A8A); // StudentHub Deep Blue
 
-      if (type.contains('like') || type.contains('appreciat')) {
+      if (type.contains('like') ||
+          type.contains('appreciat') ||
+          type.contains('save') ||
+          type.contains('milestone')) {
         channelId = 'social_activity';
         channelName = 'Likes & Appreciations';
         channelDesc = 'Social interactions from students and faculty';
@@ -318,15 +321,40 @@ class PushService {
     // The push proves a new backend row exists; refresh immediately so the
     // in-app bell notification ("New post: ...") appears right away instead of
     // waiting for the next 45s poll.
-    _maybeSyncAfterPush(data);
+    _maybeSyncAfterPush(data, title: title, body: body);
   }
 
   /// Refreshes the feed right after a push-related event so the in-app bell is
   /// never more than a second behind the system notification.
-  void _maybeSyncAfterPush(Map<String, dynamic> data) {
+  void _maybeSyncAfterPush(
+    Map<String, dynamic> data, {
+    String? title,
+    String? body,
+  }) {
     final type = data['type'];
     final service = _dataService;
     if (service == null) return;
+    if (type == 'post_like_milestone' || type == 'post_save_milestone') {
+      final postId = data['post_id']?.toString();
+      if (postId != null && postId.isNotEmpty) {
+        final resolvedTitle = (title != null && title.isNotEmpty)
+            ? title
+            : (type == 'post_like_milestone'
+                ? '🔥 Post Milestone!'
+                : '🔖 Save Milestone!');
+        final resolvedBody = (body != null && body.isNotEmpty)
+            ? body
+            : (type == 'post_like_milestone'
+                ? 'Your post reached a new like milestone!'
+                : 'Your post reached a new save milestone!');
+        service.addPostMilestoneNotification(
+          postId: postId,
+          title: resolvedTitle,
+          body: resolvedBody,
+        );
+      }
+      return;
+    }
     // The event host gets an in-app bell entry the moment someone registers.
     if (type == 'event_registration') {
       final postId = data['post_id'];

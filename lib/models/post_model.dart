@@ -70,6 +70,8 @@ class PostModel {
   final int congratulateCount;
   final int likeCount;
   final int viewCount;
+  final int notifiedLikeMilestone;
+  final int notifiedSaveMilestone;
   final List<String> congratulatedUserIds;
   final List<String> likedUserIds;
   final List<String> viewedUserIds;
@@ -106,6 +108,8 @@ class PostModel {
     this.congratulateCount = 0,
     this.likeCount = 0,
     this.viewCount = 0,
+    this.notifiedLikeMilestone = 0,
+    this.notifiedSaveMilestone = 0,
     this.congratulatedUserIds = const [],
     this.likedUserIds = const [],
     this.viewedUserIds = const [],
@@ -146,6 +150,8 @@ class PostModel {
     int? congratulateCount,
     int? likeCount,
     int? viewCount,
+    int? notifiedLikeMilestone,
+    int? notifiedSaveMilestone,
     List<String>? congratulatedUserIds,
     List<String>? likedUserIds,
     List<String>? viewedUserIds,
@@ -178,6 +184,10 @@ class PostModel {
       congratulateCount: congratulateCount ?? this.congratulateCount,
       likeCount: likeCount ?? this.likeCount,
       viewCount: viewCount ?? this.viewCount,
+      notifiedLikeMilestone:
+          notifiedLikeMilestone ?? this.notifiedLikeMilestone,
+      notifiedSaveMilestone:
+          notifiedSaveMilestone ?? this.notifiedSaveMilestone,
       congratulatedUserIds:
           congratulatedUserIds ?? this.congratulatedUserIds,
       likedUserIds: likedUserIds ?? this.likedUserIds,

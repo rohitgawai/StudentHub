@@ -97,7 +97,7 @@ async function logPush(fields: PushLogFields): Promise<string | null> {
 
 function getChannelId(type: string, category?: string): string {
   const t = type.toLowerCase()
-  if (t.includes('like') || t.includes('appreciat')) return 'social_activity'
+  if (t.includes('like') || t.includes('appreciat') || t.includes('save') || t.includes('milestone')) return 'social_activity'
   if (t.includes('ban') || t.includes('role') || t.includes('security')) return 'account_security'
   const c = (category ?? '').toLowerCase()
   if (c === 'event' || c === 'workshop') return 'events_workshops'

@@ -23,7 +23,13 @@ supabase/
 │   ├── 20260819000000_seed_admin_account.sql    # Admin credentials seeding
 │   ├── 20260819010000_profile_appreciations.sql # Like/appreciation triggers
 │   ├── 20260820120000_app_updates.sql           # OTA releases table & storage bucket
-│   └── 20260821140000_notifications_cleared.sql # Server-persisted cleared notification timestamp
+│   ├── 20260821140000_notifications_cleared.sql # Server-persisted cleared notification timestamp
+│   ├── 20261023160000_profiles_interests_and_avatar_update.sql
+│   ├── 20261023180000_fix_guard_profiles_roles_and_add_posts_avatar.sql
+│   ├── 20261023210000_upsert_profile_appreciation.sql
+│   ├── 20261214000000_post_views.sql            # Post view count & viewer IDs
+│   ├── 20261214180000_app_version_registry.sql  # App version registry & storage status view
+│   └── 20261215000000_post_engagement_milestones.sql # Like & save milestone tracking
 │
 ├── functions/          # 7 Production Deno Serverless Edge Functions
 │   ├── account-credentials/   # Bcrypt password hashing, verification, hardware reset
@@ -54,7 +60,16 @@ supabase functions deploy send-push --no-verify-jwt
 supabase functions deploy verify-admin --no-verify-jwt
 ```
 
-To apply new database migrations:
+To apply new database migrations directly from the CLI (without using the SQL Editor):
 ```powershell
+supabase migration list
+supabase db push --dry-run
 supabase db push
 ```
+
+If you already ran a migration manually in the Dashboard SQL Editor, mark it as applied:
+```powershell
+supabase migration repair --status applied <TIMESTAMP>
+```
+
+For full explanations of every command (when to use it and how it works), see [information_supabase_command.md](./information_supabase_command.md).

@@ -2012,35 +2012,33 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             },
           )
           .onBroadcast(
-            event: 'post_liked',
+            event: 'post_milestone',
             callback: (payload) {
               try {
-                final targetAuthorId = payload['target_author_id']?.toString() ?? '';
-                final targetAuthorName = payload['target_author_name']?.toString() ?? '';
-                final likerId = payload['liker_id']?.toString() ?? '';
-                final likerName = payload['liker_name']?.toString() ?? 'Someone';
+                final targetAuthorId =
+                    payload['target_author_id']?.toString() ?? '';
+                final targetAuthorName =
+                    payload['target_author_name']?.toString() ?? '';
+                final actorId = payload['actor_id']?.toString() ?? '';
                 final postId = payload['post_id']?.toString() ?? '';
-                final postTitle = payload['post_title']?.toString() ?? 'your post';
+                final title = payload['title']?.toString() ?? '';
+                final body = payload['body']?.toString() ?? '';
 
-                // ONLY notify the creator on their own device, never the liker
-                final isMyPost = (targetAuthorId.isNotEmpty && targetAuthorId == currentUser.id) ||
+                // ONLY notify the creator on their own device, never the actor
+                final isMyPost = (targetAuthorId.isNotEmpty &&
+                        targetAuthorId == currentUser.id) ||
                     (targetAuthorName.isNotEmpty &&
-                        targetAuthorName.trim().toLowerCase() == currentUser.name.trim().toLowerCase());
-                if (isMyPost && likerId != currentUser.id) {
-                  _notifications.insert(
-                    0,
-                    NotificationModel(
-                      id: 'notif_like_${DateTime.now().millisecondsSinceEpoch}',
-                      title: '❤️ New Like',
-                      body: '$likerName liked your post "$postTitle"',
-                      category: NotificationCategory.personal,
-                      timestamp: DateTime.now().toUtc(),
-                      relatedPostId: postId,
-                    ),
+                        targetAuthorName.trim().toLowerCase() ==
+                            currentUser.name.trim().toLowerCase());
+                if (isMyPost &&
+                    actorId != currentUser.id &&
+                    title.isNotEmpty &&
+                    body.isNotEmpty) {
+                  addPostMilestoneNotification(
+                    postId: postId,
+                    title: title,
+                    body: body,
                   );
-                  _invalidateDataCaches();
-                  notifyListeners();
-                  _scheduleLocalSave();
                 }
               } catch (_) {}
             },
@@ -3441,6 +3439,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       congratulateCount: row['congratulate_count'] as int? ?? 0,
       likeCount: row['like_count'] as int? ?? 0,
       viewCount: row['view_count'] as int? ?? 0,
+      notifiedLikeMilestone: row['notified_like_milestone'] as int? ?? 0,
+      notifiedSaveMilestone: row['notified_save_milestone'] as int? ?? 0,
       congratulatedUserIds: ((row['congratulated_user_ids'] as List?) ??
               const [])
           .cast<String>(),
@@ -3546,6 +3546,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       'congratulate_count': p.congratulateCount,
       'like_count': p.likeCount,
       'view_count': p.viewCount,
+      'notified_like_milestone': p.notifiedLikeMilestone,
+      'notified_save_milestone': p.notifiedSaveMilestone,
       'congratulated_user_ids': p.congratulatedUserIds,
       'liked_user_ids': p.likedUserIds,
       'viewed_user_ids': p.viewedUserIds,
@@ -4069,10 +4071,114 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     return list;
   }
 
+  static const List<int> engagementMilestones = [
+    10,
+    25,
+    50,
+    100,
+    250,
+    500,
+    1000,
+  ];
+
+  static int? crossedEngagementMilestone(int count, int lastNotified) {
+    int? highest;
+    for (final m in engagementMilestones) {
+      if (count >= m && m > lastNotified) {
+        highest = m;
+      }
+    }
+    return highest;
+  }
+
+  bool _isOwnPost(PostModel post) {
+    return post.authorId == currentUser.id ||
+        (post.authorName.trim().isNotEmpty &&
+            post.authorName.trim().toLowerCase() ==
+                currentUser.name.trim().toLowerCase());
+  }
+
+  void addPostMilestoneNotification({
+    required String postId,
+    required String title,
+    required String body,
+  }) {
+    final post = _posts.where((p) => p.id == postId).toList();
+    if (post.isNotEmpty && !_isOwnPost(post.first)) return;
+    if (_notifications.any(
+      (n) =>
+          n.relatedPostId == postId &&
+          n.title == title &&
+          n.body == body,
+    )) {
+      return;
+    }
+    _notifications.insert(
+      0,
+      NotificationModel(
+        id: 'notif_milestone_${DateTime.now().millisecondsSinceEpoch}',
+        title: title,
+        body: body,
+        category: NotificationCategory.personal,
+        timestamp: DateTime.now().toUtc(),
+        relatedPostId: postId,
+      ),
+    );
+    _invalidateDataCaches();
+    notifyListeners();
+    _scheduleLocalSave();
+  }
+
+  void _notifyPostMilestone(
+    PostModel post,
+    int milestone, {
+    required bool isLike,
+  }) {
+    if (_isOwnPost(post) || post.authorId.isEmpty) return;
+
+    final type = isLike ? 'post_like_milestone' : 'post_save_milestone';
+    final title = isLike ? '🔥 $milestone+ Likes!' : '🔖 $milestone+ Saves!';
+    final body = isLike
+        ? 'Your post "${post.title}" reached $milestone+ likes!'
+        : 'Your post "${post.title}" reached $milestone+ saves!';
+
+    unawaited(
+      _pushBroadcast(
+        post,
+        type: type,
+        title: title,
+        body: body,
+        recipientUserId: post.authorId,
+        excludeUserId: currentUser.id,
+        skipSenderDevice: false,
+      ),
+    );
+
+    final client = _client;
+    if (client != null) {
+      try {
+        client.channel('public:posts').sendBroadcastMessage(
+          event: 'post_milestone',
+          payload: {
+            'target_author_id': post.authorId,
+            'target_author_name': post.authorName,
+            'actor_id': currentUser.id,
+            'post_id': post.id,
+            'title': title,
+            'body': body,
+            'milestone': milestone,
+            'kind': isLike ? 'like' : 'save',
+          },
+        );
+      } catch (_) {}
+    }
+  }
+
   // --- Post Actions ---
   void toggleSavePost(String postId) {
     List<String> updatedSaved = List.from(currentUser.savedPostIds);
     int postIndex = _posts.indexWhere((p) => p.id == postId);
+    int? crossedSaveMilestone;
 
     if (updatedSaved.contains(postId)) {
       updatedSaved.remove(postId);
@@ -4086,14 +4192,32 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       updatedSaved.add(postId);
       if (postIndex != -1) {
         final targetPost = _posts[postIndex];
+        final newSaveCount = targetPost.saveCount + 1;
+        crossedSaveMilestone = !_isOwnPost(targetPost)
+            ? crossedEngagementMilestone(
+                newSaveCount,
+                targetPost.notifiedSaveMilestone,
+              )
+            : null;
         _posts[postIndex] = targetPost.copyWith(
-          saveCount: targetPost.saveCount + 1,
+          saveCount: newSaveCount,
+          notifiedSaveMilestone:
+              crossedSaveMilestone ?? targetPost.notifiedSaveMilestone,
         );
       }
     }
 
     currentUser = currentUser.copyWith(savedPostIds: updatedSaved);
-    if (postIndex != -1) _persistPost(_posts[postIndex]);
+    if (postIndex != -1) {
+      _persistPost(_posts[postIndex]);
+      if (crossedSaveMilestone != null) {
+        _notifyPostMilestone(
+          _posts[postIndex],
+          crossedSaveMilestone,
+          isLike: false,
+        );
+      }
+    }
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
@@ -4170,6 +4294,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     final wasLiked = userLiked.contains(postId) || liked.contains(currentUser.id);
     int newCount = post.likeCount;
 
+    int? crossedLikeMilestone;
+
     if (wasLiked) {
       liked.remove(currentUser.id);
       userLiked.remove(postId);
@@ -4189,35 +4315,29 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         ),
       );
 
-      // Broadcast like to the creator's device only (never self-notify)
-      if (post.authorId != currentUser.id &&
-          post.authorName.trim().toLowerCase() !=
-              currentUser.name.trim().toLowerCase()) {
-        final client = _client;
-        if (client != null) {
-          try {
-            client.channel('public:posts').sendBroadcastMessage(
-              event: 'post_liked',
-              payload: {
-                'target_author_id': post.authorId,
-                'target_author_name': post.authorName,
-                'liker_id': currentUser.id,
-                'liker_name': currentUser.name,
-                'post_id': post.id,
-                'post_title': post.title,
-              },
-            );
-          } catch (_) {}
-        }
+      if (!_isOwnPost(post)) {
+        crossedLikeMilestone = crossedEngagementMilestone(
+          newCount,
+          post.notifiedLikeMilestone,
+        );
       }
     }
 
     _posts[index] = post.copyWith(
       likedUserIds: liked,
       likeCount: newCount,
+      notifiedLikeMilestone:
+          crossedLikeMilestone ?? post.notifiedLikeMilestone,
     );
     currentUser = currentUser.copyWith(likedPostIds: userLiked);
     _persistPost(_posts[index]);
+    if (crossedLikeMilestone != null) {
+      _notifyPostMilestone(
+        _posts[index],
+        crossedLikeMilestone,
+        isLike: true,
+      );
+    }
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
