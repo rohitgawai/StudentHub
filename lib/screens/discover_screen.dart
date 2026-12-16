@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/app_config.dart';
 import '../models/post_model.dart';
-import '../services/mock_data_service.dart';
-import '../utils/date_formatter.dart';
-import '../widgets/app_image.dart';
-import '../widgets/post_card.dart';
-import '../widgets/role_badge.dart';
 import '../models/user_model.dart';
-import 'user_profile_screen.dart';
+import '../services/mock_data_service.dart';
+import '../widgets/app_image.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/role_badge.dart';
+import 'department_feed_screen.dart';
+import 'post_detail_screen.dart';
 import 'search_screen.dart';
+import 'user_profile_screen.dart';
 
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
@@ -19,21 +20,61 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
-  String searchQuery = '';
-  String? selectedDept;
-  final searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  static const List<Color> _deptPalette = [
+    Color(0xFF2563EB), // Blue
+    Color(0xFF0D9488), // Teal
+    Color(0xFFD97706), // Amber
+    Color(0xFF7C3AED), // Violet
+    Color(0xFF059669), // Emerald
+    Color(0xFFE11D48), // Rose
+  ];
+
+  static const List<IconData> _deptIcons = [
+    Icons.computer_rounded,
+    Icons.memory_rounded,
+    Icons.precision_manufacturing_rounded,
+    Icons.architecture_rounded,
+    Icons.business_center_rounded,
+    Icons.school_outlined,
+  ];
 
   @override
   void dispose() {
-    searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
+  void scrollToTop() {
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Future<void> _handleRefresh(MockDataService dataService) async {
+    final success = await dataService.refreshFeed();
+    if (!mounted) return;
+    if (success) {
+      AppToast.showSuccess(context, 'Discover feed refreshed');
+    } else {
+      AppToast.showWarning(context, 'No internet · Showing cached content');
+    }
+  }
+
+  Color _deptColor(int index) => _deptPalette[index % _deptPalette.length];
+
+  IconData _deptIcon(int index) => _deptIcons[index % _deptIcons.length];
+
   ({int posts, int faculty}) _deptStats(
-    MockDataService dataService,
+    List<PostModel> eligiblePosts,
     String dept,
   ) {
-    final deptPosts = dataService.posts.where(
+    final deptPosts = eligiblePosts.where(
       (p) => MockDataService.isAllDepartments(p.department) || p.department == dept,
     );
     final postCount = deptPosts.length;
@@ -48,274 +89,195 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   int _engagementScore(PostModel p) =>
       p.likeCount + p.saveCount + p.congratulateCount;
 
-  void _openDept(String dept) {
-    searchController.clear();
-    setState(() {
-      selectedDept = dept;
-      searchQuery = '';
-    });
+  void _openDepartment(String dept, Color accentColor) {
+    DepartmentFeedScreen.open(
+      context,
+      departmentName: dept,
+      accentColor: accentColor,
+    );
+  }
+
+  void _showAllDepartmentsSheet(
+    BuildContext context,
+    AppConfig cfg,
+    List<PostModel> eligiblePosts,
+  ) {
+    final theme = Theme.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return SafeArea(
+          child: DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.6,
+            minChildSize: 0.4,
+            maxChildSize: 0.85,
+            builder: (context, scrollController) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                    child: Text(
+                      'All Academic Departments',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      controller: scrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                      itemCount: cfg.departments.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final dept = cfg.departments[index];
+                        final color = _deptColor(index);
+                        final icon = _deptIcon(index);
+                        final stats = _deptStats(eligiblePosts, dept);
+                        return Material(
+                          color: theme.cardColor,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _openDepartment(dept, color);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: color.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: color.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(icon, color: color, size: 20),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          dept,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${stats.posts} posts • ${stats.faculty} faculty',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: color,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final dataService = context.watch<MockDataService>();
     final cfg = dataService.config;
-    final savedIds = dataService.currentUser.savedPostIds;
-    final registeredIds = dataService.currentUser.registeredEventIds;
-    final congratulatedIds = dataService.currentUser.congratulatedPostIds;
-    final likedIds = dataService.currentUser.likedPostIds;
-    final filteredPosts = dataService.getPersonalizedFeed(
-      searchQuery: searchQuery,
-    );
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     final nonEventPosts = dataService.posts
         .where((p) => !p.isEvent && dataService.matchesYear(p))
         .toList(growable: false);
 
-    Widget searchField = InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => SearchScreen.open(context),
-      child: IgnorePointer(
-        child: TextField(
-          readOnly: true,
-          decoration: InputDecoration(
-            hintText: '🔍 Search posts, events, scholarships...',
-            prefixIcon: const Icon(Icons.search),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-            filled: true,
-          ),
-        ),
+    final quickTopics = <({String label, String query, IconData icon, Color color})>[
+      (
+        label: 'Placements',
+        query: PostCategory.placement.displayName,
+        icon: Icons.work_outline_rounded,
+        color: cfg.colorForCategory(PostCategory.placement),
       ),
-    );
-
-    PostCard buildCard(PostModel post) => PostCard(
-      post: post,
-      config: cfg,
-      isSaved: savedIds.contains(post.id),
-      isRegistered: registeredIds.contains(post.id),
-      isCongratulated: congratulatedIds.contains(post.id),
-      isLiked: likedIds.contains(post.id),
-      currentUserId: dataService.currentUser.id,
-      onToggleSave: () => _handleToggleSave(dataService, post),
-      onToggleRegister: () => _handleToggleRegister(dataService, post),
-      onToggleCongratulate: () => _handleToggleCongratulate(dataService, post),
-      onToggleLike: () => _handleToggleLike(dataService, post),
-    );
-
-    return PopScope(
-      // Inside a department feed or search results the Android back button
-      // steps back to Discover's main feed before it can close the app.
-      canPop: selectedDept == null && searchQuery.isEmpty,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        setState(() {
-          if (selectedDept != null) {
-            selectedDept = null;
-          } else if (searchQuery.isNotEmpty) {
-            searchQuery = '';
-            searchController.clear();
-          }
-        });
-      },
-      child: Scaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: searchField,
-              ),
-            ),
-          if (searchQuery.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  'Search Results (${filteredPosts.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 8)),
-            SliverList.builder(
-              itemCount: filteredPosts.length,
-              itemBuilder: (context, index) {
-                return buildCard(filteredPosts[index]);
-              },
-            ),
-          ] else if (selectedDept != null) ...[
-            ..._buildDepartmentFeedSlivers(dataService, selectedDept, buildCard),
-          ] else ...[
-            ..._buildExploreSlivers(dataService, nonEventPosts, cfg, buildCard),
-          ],
-        ],
+      (
+        label: 'Achievements',
+        query: PostCategory.achievement.displayName,
+        icon: Icons.emoji_events_outlined,
+        color: cfg.colorForCategory(PostCategory.achievement),
       ),
+      (
+        label: 'Academic',
+        query: PostCategory.academic.displayName,
+        icon: Icons.school_outlined,
+        color: cfg.colorForCategory(PostCategory.academic),
       ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Department feed view (a single department's posts)
-  // ---------------------------------------------------------------------------
-  List<Widget> _buildDepartmentFeedSlivers(
-    MockDataService dataService,
-    String? dept,
-    PostCard Function(PostModel) buildCard,
-  ) {
-    final deptName = dept!;
-    final stats = _deptStats(dataService, deptName);
-    final deptPosts = dataService.posts
-        .where((p) =>
-            (MockDataService.isAllDepartments(p.department) ||
-                p.department == deptName) &&
-            !p.isEvent)
-        .toList(growable: false);
-    final accent = context
-        .select((MockDataService s) => s.config)
-        .colorForCategory(PostCategory.academic);
-
-    return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() => selectedDept = null),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  Icon(Icons.arrow_back_ios_new, size: 14, color: accent),
-                  const SizedBox(width: 6),
-                  const Text(
-                    'All Departments',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      (
+        label: 'Gallery',
+        query: PostCategory.gallery.displayName,
+        icon: Icons.photo_library_outlined,
+        color: cfg.colorForCategory(PostCategory.gallery),
       ),
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: accent.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(Icons.school_outlined, color: accent),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        deptName,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${stats.posts} posts • ${stats.faculty} faculty members',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      (
+        label: 'Urgent',
+        query: PostCategory.urgent.displayName,
+        icon: Icons.notifications_active_outlined,
+        color: cfg.colorForCategory(PostCategory.urgent),
       ),
-      if (deptPosts.isEmpty)
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: 40),
-            child: Center(
-              child: Text(
-                'No posts from this department yet',
-                style: TextStyle(color: Colors.grey),
-              ),
-            ),
-          ),
-        )
-      else
-        SliverList.builder(
-          itemCount: deptPosts.length,
-          itemBuilder: (context, index) => buildCard(deptPosts[index]),
-        ),
-      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      (
+        label: 'Workshops',
+        query: PostCategory.workshop.displayName,
+        icon: Icons.handyman_outlined,
+        color: cfg.colorForCategory(PostCategory.workshop),
+      ),
     ];
-  }
 
-  // ---------------------------------------------------------------------------
-  // Explore hub (default Discover body)
-  // ---------------------------------------------------------------------------
-  List<Widget> _buildExploreSlivers(
-    MockDataService dataService,
-    List<PostModel> nonEventPosts,
-    AppConfig cfg,
-    PostCard Function(PostModel) buildCard,
-  ) {
-    final accent = cfg.colorForCategory(PostCategory.academic);
-
-    // Stats row
-    final deptCount = nonEventPosts
-        .map((p) => p.department)
-        .where((d) => d.isNotEmpty)
-        .toSet()
-        .length;
-    final facultyCount = nonEventPosts
-        .where((p) => p.authorRole == UserRole.faculty)
-        .map((p) => p.authorName)
-        .toSet()
-        .length;
-
-    // Trending: top 3 by engagement (saves + congratulations)
+    // Trending: top 3 by engagement
     final trending = [...nonEventPosts]
       ..sort((a, b) => _engagementScore(b).compareTo(_engagementScore(a)));
-    final trendingTop = trending.take(3).toList();
-
-    // Departments ordered by post count
-    final deptCounts = <String, int>{};
-    for (final p in nonEventPosts) {
-      if (MockDataService.isAllDepartments(p.department)) {
-        for (final d in cfg.departments) {
-          deptCounts[d] = (deptCounts[d] ?? 0) + 1;
-        }
-      } else if (p.department.isNotEmpty) {
-        deptCounts[p.department] = (deptCounts[p.department] ?? 0) + 1;
-      }
-    }
-    final topDepts = deptCounts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final featuredDepts = topDepts.take(3).toList();
+    final trendingTop = trending.take(3).toList(growable: false);
 
     // People: real faculty & event hosts from the feed
-    final people = <({String authorId, String name, UserRole role, String dept, String? avatarUrl, int postCount})>[];
+    final people = <({
+      String authorId,
+      String name,
+      UserRole role,
+      String dept,
+      String? avatarUrl,
+      int postCount,
+    })>[];
     final seen = <String>{};
     for (final p in nonEventPosts) {
       if (p.authorRole == UserRole.student) continue;
@@ -325,411 +287,240 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         name: p.authorName,
         role: p.authorRole,
         dept: p.department,
-        avatarUrl: dataService.getAuthorAvatar(p.authorId, p.authorName) ?? p.authorAvatarUrl,
-        postCount: nonEventPosts.where((x) => x.authorName == p.authorName).length,
+        avatarUrl:
+            dataService.getAuthorAvatar(p.authorId, p.authorName) ??
+            p.authorAvatarUrl,
+        postCount:
+            nonEventPosts.where((x) => x.authorName == p.authorName).length,
       ));
     }
     people.sort((a, b) {
       if (a.role != b.role) return a.role == UserRole.faculty ? -1 : 1;
       return b.postCount.compareTo(a.postCount);
     });
-    final peopleTop = people.take(4).toList();
+    final peopleTop = people.take(4).toList(growable: false);
 
-    return [
-      // Stats hero chips
-      if (nonEventPosts.isNotEmpty)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: Row(
-              children: [
-                _StatChip(icon: Icons.article_outlined, label: '${nonEventPosts.length} Posts'),
-                const SizedBox(width: 8),
-                _StatChip(icon: Icons.apartment_rounded, label: '$deptCount Departments'),
-                const SizedBox(width: 8),
-                _StatChip(icon: Icons.school_outlined, label: '$facultyCount Faculty'),
-              ],
-            ),
-          ),
-        ),
-
-      // Departments directory
-      const SliverToBoxAdapter(child: SizedBox(height: 12)),
-      const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            '🏫 Academic Departments',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-        ),
-      ),
-      const SliverToBoxAdapter(child: SizedBox(height: 10)),
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        sliver: SliverGrid.builder(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            childAspectRatio: 1.45,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-          ),
-          itemCount: cfg.departments.length,
-          itemBuilder: (context, index) {
-            final dept = cfg.departments[index];
-            final stats = _deptStats(dataService, dept);
-            return Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: accent.withValues(alpha: 0.25)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => _openDept(dept),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Icon(
-                              Icons.school_outlined,
-                              size: 18,
-                              color: accent,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              dept,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                height: 1.2,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+    return Scaffold(
+      body: RefreshIndicator(
+        onRefresh: () => _handleRefresh(dataService),
+        child: CustomScrollView(
+          controller: _scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            // Search trigger bar
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => SearchScreen.open(context),
+                  child: IgnorePointer(
+                    child: TextField(
+                      readOnly: true,
+                      decoration: InputDecoration(
+                        hintText: 'Search posts, events, scholarships...',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(color: theme.dividerColor),
+                        ),
+                        filled: true,
                       ),
-                      const SizedBox(height: 10),
-                      Builder(
-                        builder: (context) {
-                          final isDark = Theme.of(context).brightness == Brightness.dark;
-                          final metaColor = isDark ? const Color(0xFFA1A1AA) : Colors.grey.shade700;
-                          return Row(
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Quick-explore category pills
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: quickTopics.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final item = quickTopics[index];
+                    return Material(
+                      color: theme.cardColor,
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => SearchScreen.open(
+                          context,
+                          initialQuery: item.query,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isDark
+                                  ? theme.dividerColor
+                                  : item.color.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.article_outlined,
-                                size: 13,
-                                color: isDark ? const Color(0xFF71717A) : Colors.grey.shade500,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${stats.posts} Posts',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: metaColor,
+                              Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  color: item.color.withValues(
+                                    alpha: isDark ? 0.2 : 0.12,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  item.icon,
+                                  size: 12,
+                                  color: item.color,
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Icon(
-                                Icons.badge_outlined,
-                                size: 13,
-                                color: isDark ? const Color(0xFF71717A) : Colors.grey.shade500,
-                              ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 7),
                               Text(
-                                '${stats.faculty} Faculty',
+                                item.label,
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: metaColor,
+                                  color: theme.colorScheme.onSurface,
                                 ),
-                              ),
-                              const Spacer(),
-                              Icon(
-                                Icons.chevron_right,
-                                size: 16,
-                                color: accent,
                               ),
                             ],
-                          );
-                        },
+                          ),
+                        ),
                       ),
-                    ],
+                    );
+                  },
+                ),
+              ),
+            ),
+
+            // Academic Departments — compact horizontal carousel
+            const SliverToBoxAdapter(child: SizedBox(height: 18)),
+            SliverToBoxAdapter(
+              child: _SectionHeader(
+                icon: Icons.school_outlined,
+                iconColor: cfg.primaryColor,
+                title: 'Academic Departments',
+                trailingLabel: 'See all',
+                onTrailingTap: () =>
+                    _showAllDepartmentsSheet(context, cfg, nonEventPosts),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 10)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 112,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: cfg.departments.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (context, index) {
+                    final dept = cfg.departments[index];
+                    final color = _deptColor(index);
+                    final icon = _deptIcon(index);
+                    final stats = _deptStats(nonEventPosts, dept);
+                    return _DepartmentCard(
+                      department: dept,
+                      postCount: stats.posts,
+                      facultyCount: stats.faculty,
+                      accentColor: color,
+                      icon: icon,
+                      onTap: () => _openDepartment(dept, color),
+                    );
+                  },
+                ),
+              ),
+            ),
+
+            // Trending at Campus — horizontal ranked highlight carousel
+            if (trendingTop.isNotEmpty) ...[
+              const SliverToBoxAdapter(child: SizedBox(height: 22)),
+              SliverToBoxAdapter(
+                child: _SectionHeader(
+                  icon: Icons.local_fire_department_rounded,
+                  iconColor: const Color(0xFFF59E0B),
+                  title: 'Trending at Campus',
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 214,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: trendingTop.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final post = trendingTop[index];
+                      return _TrendingHighlightCard(
+                        rank: index + 1,
+                        post: post,
+                        categoryColor: cfg.colorForCategory(post.category),
+                        onTap: () =>
+                            PostDetailScreen.navigateTo(context, post.id),
+                      );
+                    },
                   ),
                 ),
               ),
-            );
-          },
-        ),
-      ),
+            ],
 
-      // Trending at Campus — ranked by engagement
-      if (trendingTop.isNotEmpty) ...[
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              '🔥 Trending at Campus',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-        const SliverToBoxAdapter(child: SizedBox(height: 8)),
-        ...trendingTop.asMap().entries.map(
-          (entry) => SliverToBoxAdapter(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                  child: _TrendingBadge(
-                    rank: entry.key + 1,
-                    post: entry.value,
-                  ),
+            // People to Know
+            if (peopleTop.isNotEmpty) ...[
+              const SliverToBoxAdapter(child: SizedBox(height: 22)),
+              SliverToBoxAdapter(
+                child: _SectionHeader(
+                  icon: Icons.people_outline_rounded,
+                  iconColor: cfg.achievementColor,
+                  title: 'People to Know',
                 ),
-                buildCard(entry.value),
-              ],
-            ),
-          ),
-        ),
-      ],
-
-      // Browse by Department — compact tiles
-      if (featuredDepts.isNotEmpty) ...[
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              '🗂️ Browse by Department',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-        for (final deptEntry in featuredDepts) ...[
-          SliverToBoxAdapter(child: SizedBox(height: 14)),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      deptEntry.key,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    '${deptEntry.value} posts',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: () => _openDept(deptEntry.key),
-                    child: Text(
-                      'View all →',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
-                  ),
-                ],
               ),
-            ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 6)),
-          ...nonEventPosts
-              .where((p) =>
-                  MockDataService.isAllDepartments(p.department) ||
-                  p.department == deptEntry.key)
-              .take(2)
-              .map(
-                (post) => SliverToBoxAdapter(
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              ...peopleTop.map(
+                (person) => SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                    child: _DeptPostTile(
-                      post: post,
-                      onTap: () => _openDept(deptEntry.key),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: _PersonCard(
+                      name: person.name,
+                      department: person.dept,
+                      postCount: person.postCount,
+                      role: person.role,
+                      avatarUrl: person.avatarUrl,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (c) => UserProfileScreen(
+                              authorId: person.authorId,
+                              authorName: person.name,
+                              authorRole: person.role,
+                              authorAvatarUrl: person.avatarUrl,
+                              department: person.dept,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
               ),
-        ],
-      ],
+            ],
 
-      // People — real faculty & hosts from the feed
-      if (peopleTop.isNotEmpty) ...[
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              '👨‍🏫 People to Know',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-        const SliverToBoxAdapter(child: SizedBox(height: 10)),
-        ...peopleTop.map(
-          (person) => SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: const BorderRadius.all(Radius.circular(12)),
-                  side: BorderSide(color: Colors.grey.shade200),
-                ),
-                leading: CircleAvatar(
-                  backgroundColor: person.role == UserRole.faculty
-                      ? const Color(0xFFF3E8FF)
-                      : const Color(0xFFEDE9FE),
-                  child: Icon(
-                    person.role == UserRole.faculty
-                        ? Icons.school_rounded
-                        : Icons.event_available_rounded,
-                    color: person.role == UserRole.faculty
-                        ? const Color(0xFFAF52DE)
-                        : const Color(0xFF312E81),
-                  ),
-                ),
-                title: Text(
-                  person.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                subtitle: Text(
-                  '${person.dept} • ${person.postCount} post${person.postCount == 1 ? '' : 's'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    RoleBadge(role: person.role, isCompact: true),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
-                  ],
-                ),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (c) => UserProfileScreen(
-                        authorId: person.authorId,
-                        authorName: person.name,
-                        authorRole: person.role,
-                        authorAvatarUrl: person.avatarUrl,
-                        department: person.dept,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ],
-
-      const SliverToBoxAdapter(child: SizedBox(height: 32)),
-    ];
-  }
-
-  void _handleToggleSave(MockDataService dataService, PostModel post) {
-    dataService.toggleSavePost(post.id);
-  }
-
-  void _handleToggleLike(MockDataService dataService, PostModel post) {
-    dataService.toggleLikePost(post.id);
-  }
-
-  void _handleToggleCongratulate(MockDataService dataService, PostModel post) {
-    dataService.toggleCongratulate(post.id);
-  }
-
-  void _handleToggleRegister(MockDataService dataService, PostModel post) {
-    dataService.toggleEventRegistration(post.id);
-  }
-}
-
-/// Small stats chip shown in the hero row.
-class _StatChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _StatChip({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF121212) : Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isDark ? const Color(0xFF262626) : Colors.grey.shade200,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isDark ? const Color(0xFFA1A1AA) : Colors.grey.shade600,
-            ),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : Colors.grey.shade800,
-                ),
-              ),
-            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
           ],
         ),
       ),
@@ -737,136 +528,434 @@ class _StatChip extends StatelessWidget {
   }
 }
 
-/// Rank badge shown above trending posts (#1 gold, #2 silver, #3 bronze).
-class _TrendingBadge extends StatelessWidget {
-  final int rank;
-  final PostModel post;
+class _SectionHeader extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String? trailingLabel;
+  final VoidCallback? onTrailingTap;
 
-  const _TrendingBadge({required this.rank, required this.post});
+  const _SectionHeader({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.trailingLabel,
+    this.onTrailingTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final colors = [
-      const Color(0xFFF5A300),
-      const Color(0xFF9AA3AC),
-      const Color(0xFFB08D57),
-    ];
-    final color = colors[rank - 1];
-    final likes = post.likeCount;
-    final saves = post.saveCount;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.emoji_events_rounded, size: 14, color: color),
-          const SizedBox(width: 5),
-          Text(
-            '#$rank Trending',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: color,
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 16, color: iconColor),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          Icon(Icons.favorite_border, size: 12, color: Colors.grey.shade500),
-          const SizedBox(width: 3),
-          Text(
-            '$likes',
-            style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
-          ),
-          const SizedBox(width: 8),
-          Icon(Icons.bookmark_border, size: 12, color: Colors.grey.shade500),
-          const SizedBox(width: 3),
-          Text(
-            '$saves saves',
-            style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
-          ),
+          if (trailingLabel != null && onTrailingTap != null)
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: onTrailingTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  trailingLabel!,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// Compact single-post tile used in the "Browse by Department" sections, so
-/// Discover looks different from Home's full-size post cards.
-class _DeptPostTile extends StatelessWidget {
-  final PostModel post;
-  final VoidCallback? onTap;
+class _DepartmentCard extends StatelessWidget {
+  final String department;
+  final int postCount;
+  final int facultyCount;
+  final Color accentColor;
+  final IconData icon;
+  final VoidCallback onTap;
 
-  const _DeptPostTile({required this.post, this.onTap});
+  const _DepartmentCard({
+    required this.department,
+    required this.postCount,
+    required this.facultyCount,
+    required this.accentColor,
+    required this.icon,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Material(
+      color: isDark
+          ? accentColor.withValues(alpha: 0.12)
+          : theme.cardColor,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          width: 174,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: accentColor.withValues(alpha: 0.28)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(icon, size: 17, color: accentColor),
+                  ),
+                  const Spacer(),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: accentColor,
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    department,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$postCount posts • $facultyCount faculty',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrendingHighlightCard extends StatelessWidget {
+  final int rank;
+  final PostModel post;
+  final Color categoryColor;
+  final VoidCallback onTap;
+
+  const _TrendingHighlightCard({
+    required this.rank,
+    required this.post,
+    required this.categoryColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rankColors = [
+      const Color(0xFFF5A300),
+      const Color(0xFF9AA3AC),
+      const Color(0xFFB08D57),
+    ];
+    final rankColor = rankColors[(rank - 1).clamp(0, rankColors.length - 1)];
 
     return Material(
       color: theme.cardColor,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Container(
+          width: 248,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: theme.dividerColor),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  SizedBox(
+                    height: 110,
+                    width: double.infinity,
+                    child: post.imageUrl != null
+                        ? AppImage(
+                            source: post.imageUrl,
+                            width: double.infinity,
+                            height: 110,
+                            fit: BoxFit.cover,
+                          )
+                        : Container(
+                            color: categoryColor.withValues(alpha: 0.12),
+                            child: Center(
+                              child: Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 32,
+                                color: categoryColor,
+                              ),
+                            ),
+                          ),
+                  ),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.cardColor.withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: rankColor.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.emoji_events_rounded,
+                            size: 13,
+                            color: rankColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '#$rank',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: rankColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            post.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${post.authorName} • ${post.department}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.favorite_border_rounded,
+                            size: 13,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${post.likeCount}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Icon(
+                            Icons.bookmark_border_rounded,
+                            size: 13,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${post.saveCount}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonCard extends StatelessWidget {
+  final String name;
+  final String department;
+  final int postCount;
+  final UserRole role;
+  final String? avatarUrl;
+  final VoidCallback onTap;
+
+  const _PersonCard({
+    required this.name,
+    required this.department,
+    required this.postCount,
+    required this.role,
+    required this.avatarUrl,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final isFaculty = role == UserRole.faculty;
+    final roleAccent =
+        isFaculty ? const Color(0xFFAF52DE) : const Color(0xFF4F46E5);
+
+    return Material(
+      color: theme.cardColor,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: theme.dividerColor),
+          ),
           child: Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: post.imageUrl != null
+              ClipOval(
+                child: avatarUrl != null && avatarUrl!.isNotEmpty
                     ? AppImage(
-                        source: post.imageUrl,
-                        width: 52,
-                        height: 52,
+                        source: avatarUrl,
+                        width: 42,
+                        height: 42,
                         fit: BoxFit.cover,
                       )
                     : Container(
-                        width: 52,
-                        height: 52,
-                        color: theme.colorScheme.surfaceContainerHighest,
+                        width: 42,
+                        height: 42,
+                        color: roleAccent.withValues(
+                          alpha: isDark ? 0.2 : 0.12,
+                        ),
                         child: Icon(
-                          Icons.article_outlined,
-                          size: 22,
-                          color: Colors.grey,
+                          isFaculty
+                              ? Icons.school_rounded
+                              : Icons.event_available_rounded,
+                          size: 20,
+                          color: roleAccent,
                         ),
                       ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      post.title,
-                      maxLines: 2,
+                      name,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
-                      '${post.authorName} • ${formatEventDateTime(post.timestamp)}',
+                      '$department • $postCount post${postCount == 1 ? '' : 's'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10.5,
-                        color: Colors.grey.shade600,
+                        fontSize: 11.5,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Icon(Icons.chevron_right, size: 18, color: Colors.grey.shade400),
+              const SizedBox(width: 8),
+              RoleBadge(role: role, isCompact: true),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),

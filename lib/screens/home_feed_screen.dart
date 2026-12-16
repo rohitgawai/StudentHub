@@ -5,7 +5,6 @@ import '../services/mock_data_service.dart';
 import '../widgets/post_card.dart';
 import '../widgets/post_card_skeleton.dart';
 import '../widgets/app_toast.dart';
-import 'search_screen.dart';
 
 class HomeFeedScreen extends StatefulWidget {
   const HomeFeedScreen({super.key});
@@ -15,13 +14,10 @@ class HomeFeedScreen extends StatefulWidget {
 }
 
 class _HomeFeedScreenState extends State<HomeFeedScreen> {
-  String searchQuery = '';
-  final searchController = TextEditingController();
   final scrollController = ScrollController();
 
   @override
   void dispose() {
-    searchController.dispose();
     scrollController.dispose();
     super.dispose();
   }
@@ -75,73 +71,13 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
     final posts = dataService.getPersonalizedFeed(
       categoryFilter: null,
-      searchQuery: searchQuery,
       excludeEvents: true,
     );
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
-          // Search Bar Trigger
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => SearchScreen.open(context),
-              child: IgnorePointer(
-                child: TextField(
-                  readOnly: true,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '🔍 Search posts, events, scholarships...',
-                    hintStyle: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? const Color(0xFFA1A1AA) : Colors.grey.shade600,
-                      fontWeight: FontWeight.w400,
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search,
-                      size: 18,
-                      color: isDark ? const Color(0xFFA1A1AA) : Colors.grey.shade600,
-                    ),
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 14,
-                ),
-                filled: true,
-                fillColor: isDark ? const Color(0xFF121212) : Colors.white,
-                isDense: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: isDark ? const Color(0xFF262626) : Colors.grey.shade200,
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: isDark ? const Color(0xFF262626) : Colors.grey.shade200,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: isDark ? const Color(0xFF818CF8) : cfg.primaryColor,
-                    width: 1.5,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-
           // Pull-to-refresh feed; skeleton placeholders while initial data loads
           Expanded(
             child: RefreshIndicator(

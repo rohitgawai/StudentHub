@@ -146,11 +146,12 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
 
   final GlobalKey _homeKey = GlobalKey();
   final GlobalKey _eventsKey = GlobalKey();
+  final GlobalKey _discoverKey = GlobalKey();
 
   late final List<Widget> screens = [
     HomeFeedScreen(key: _homeKey),
     EventsScreen(key: _eventsKey),
-    const DiscoverScreen(),
+    DiscoverScreen(key: _discoverKey),
     const ProfileScreen(),
   ];
 
@@ -160,6 +161,8 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
         (_homeKey.currentState as dynamic)?.scrollToTop();
       } else if (idx == 1) {
         (_eventsKey.currentState as dynamic)?.scrollToTop();
+      } else if (idx == 2) {
+        (_discoverKey.currentState as dynamic)?.scrollToTop();
       }
     } else {
       setState(() => currentIndex = idx);
