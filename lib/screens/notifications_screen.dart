@@ -261,7 +261,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'By ${post.authorName} • ${post.department}',
+                                'By ${post.displayAuthorName} • ${post.department}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -825,7 +825,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                               const SizedBox(width: 6),
                                               Expanded(
                                                 child: Text(
-                                                  '${post.authorName} • ${post.department.isNotEmpty ? post.department : "Campus"}',
+                                                  '${post.displayAuthorName} • ${post.department.isNotEmpty ? post.department : "Campus"}',
                                                   maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: TextStyle(

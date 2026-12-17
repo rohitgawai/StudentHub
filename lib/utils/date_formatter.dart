@@ -15,10 +15,20 @@ const List<String> _monthShort = [
 
 /// Formats a date-time like `12 Aug 2026 at 2:40 pm`.
 String formatEventDateTime(DateTime dt) {
+  return '${formatCompactEventDate(dt)} at ${formatCompactEventTime(dt)}';
+}
+
+/// Formats a date like `24 Nov 2026`.
+String formatCompactEventDate(DateTime dt) {
+  return '${dt.day} ${_monthShort[dt.month - 1]} ${dt.year}';
+}
+
+/// Formats a time like `10:00 am`.
+String formatCompactEventTime(DateTime dt) {
   final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
   final minute = dt.minute.toString().padLeft(2, '0');
   final period = dt.hour < 12 ? 'am' : 'pm';
-  return '${dt.day} ${_monthShort[dt.month - 1]} ${dt.year} at $hour12:$minute $period';
+  return '$hour12:$minute $period';
 }
 
 /// Formats a timestamp into relative time (e.g. `Just now`, `5m ago`, `2h ago`, `3d ago`).

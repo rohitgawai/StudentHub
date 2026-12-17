@@ -1,3 +1,4 @@
+import '../utils/name_formatter.dart';
 import 'form_models.dart';
 import 'user_model.dart';
 
@@ -57,6 +58,9 @@ class PostModel {
   final String department;
   final String? targetYear; // null means all years
   final String authorName;
+
+  /// First and last name only for display on posts, events, and workshops.
+  String get displayAuthorName => formatFirstLastName(authorName);
   final UserRole authorRole;
   final String authorId;
   final String? authorAvatarUrl;

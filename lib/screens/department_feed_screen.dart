@@ -70,7 +70,9 @@ class _DepartmentFeedScreenState extends State<DepartmentFeedScreen> {
         widget.accentColor ?? cfg.colorForCategory(PostCategory.academic);
 
     final basePosts = dataService.posts.where((p) {
-      if (p.isEvent || !dataService.matchesYear(p)) return false;
+      if (dataService.isPostHidden(p.id) || p.isEvent || !dataService.matchesYear(p)) {
+        return false;
+      }
       return p.department == widget.departmentName ||
           MockDataService.isAllDepartments(p.department);
     }).toList(growable: false);

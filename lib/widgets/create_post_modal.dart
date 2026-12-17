@@ -285,6 +285,7 @@ class _CreatePostModalState extends State<CreatePostModal> {
             // Attachments (Image & PDF)
             AttachmentsSectionCard(
               initialImageUrl: selectedImageUrl,
+              bannerAspectRatio: 16 / 10,
               onImageSelected: (url) {
                 setState(() => selectedImageUrl = url);
               },

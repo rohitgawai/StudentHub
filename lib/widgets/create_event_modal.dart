@@ -419,6 +419,7 @@ class _CreateEventModalState extends State<CreateEventModal> {
             // Attachments (Image & PDF)
             AttachmentsSectionCard(
               initialImageUrl: selectedImageUrl,
+              bannerAspectRatio: 2.8,
               onImageSelected: (url) {
                 setState(() => selectedImageUrl = url);
               },

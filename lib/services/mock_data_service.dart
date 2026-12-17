@@ -15,6 +15,7 @@ import '../models/notification_model.dart';
 import '../models/form_models.dart';
 import 'local_store_service.dart';
 import 'analytics_service.dart';
+import 'push_service.dart';
 import 'update_service.dart';
 
 /// Which password interaction the login form must show next.
@@ -73,9 +74,14 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   bool _notificationsCleared = false;
   DateTime? _notificationsClearedAt;
   final Set<String> _dismissedNotificationIds = {};
+  final Set<String> _hiddenPostIds = {};
   bool get notificationsCleared => _notificationsCleared;
   DateTime? get notificationsClearedAt => _notificationsClearedAt;
   Set<String> get dismissedNotificationIds => Set.unmodifiable(_dismissedNotificationIds);
+  Set<String> get hiddenPostIds => Set.unmodifiable(_hiddenPostIds);
+  bool isPostHidden(String postId) => _hiddenPostIds.contains(postId);
+  List<PostModel> get hiddenPosts =>
+      _posts.where((p) => _hiddenPostIds.contains(p.id)).toList();
 
   static String? _sanitizeAvatarUrl(String? url) {
     if (url == null || url.trim().isEmpty) return null;
@@ -276,6 +282,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       _dismissedNotificationIds
         ..clear()
         ..addAll(restored.dismissedNotificationIds);
+      _hiddenPostIds
+        ..clear()
+        ..addAll(restored.hiddenPostIds);
       // Ensure 'app_update' category tag was not mistakenly saved as a dismissed notification ID
       _dismissedNotificationIds.remove('app_update');
       _dismissedNotificationIds.remove('announcement_update');
@@ -321,9 +330,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       checkForExpiredRoles();
     });
 
-    // Lightweight polling: keeps the in-app notification bell fresh with posts
-    // published by other devices without the user pulling to refresh.
-    _syncTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+    // Lightweight polling fallback: keeps feeds and notifications fresh across
+    // all users & creators even if a realtime WebSocket event is missed.
+    _syncTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       unawaited(_periodicSync());
     });
 
@@ -345,7 +354,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     if (_syncInFlight) return;
     _syncInFlight = true;
     try {
-      await syncNow();
+      final result = await _syncFromBackend(bufferNewPosts: true);
+      if (result.changed) {
+        _deduplicateNotifications();
+        _invalidateDataCaches();
+        notifyListeners();
+      }
     } finally {
       _syncInFlight = false;
     }
@@ -358,11 +372,37 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   /// Concurrent calls coalesce into a single run: many flows trigger a sync
   /// back-to-back (post publish, push arrival, login), and overlapping merges
   /// could double-apply rows or interleave updates.
+  final Map<String, String> _publishingPostTitles = <String, String>{};
+  final List<PostModel> _pendingRemotePosts = <PostModel>[];
+
+  bool get isPublishingPost => _publishingPostTitles.isNotEmpty;
+  String? get publishingPostTitle =>
+      _publishingPostTitles.isEmpty ? null : _publishingPostTitles.values.last;
+  int get pendingNewPostsCount => _pendingRemotePosts.length;
+  int get pendingNewEventsCount =>
+      _pendingRemotePosts.where((p) => p.isEvent).length;
+
+  /// Moves any buffered incoming posts into the live feed and notifies
+  /// listeners (called when the user taps the "New posts" pill or refreshes).
+  void flushPendingPosts() {
+    if (_pendingRemotePosts.isEmpty) return;
+    for (final p in _pendingRemotePosts.reversed) {
+      if (!_posts.any((existing) => existing.id == p.id)) {
+        _posts.insert(0, p);
+      }
+    }
+    _pendingRemotePosts.clear();
+    _invalidateDataCaches();
+    notifyListeners();
+    _scheduleLocalSave();
+  }
+
   Future<void> syncNow() async {
     if (_syncInFlight) return;
     _syncInFlight = true;
     try {
       await _syncFromBackend();
+      _pendingRemotePosts.clear();
       _deduplicateNotifications();
       _invalidateDataCaches();
       notifyListeners();
@@ -682,6 +722,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         'notificationsClearedAt':
             _notificationsClearedAt?.toUtc().toIso8601String(),
         'dismissedNotificationIds': _dismissedNotificationIds.toList(),
+        'hiddenPostIds': _hiddenPostIds.toList(),
       };
 
       await _localStore.saveSnapshot(jsonEncode(payload));
@@ -755,6 +796,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           ((payload['dismissedNotificationIds'] as List?) ?? const [])
               .whereType<String>()
               .toSet();
+      final hiddenPostIds =
+          ((payload['hiddenPostIds'] as List?) ?? const [])
+              .whereType<String>()
+              .toSet();
 
       return _LocalState(
         currentUser: user,
@@ -772,6 +817,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         notificationsCleared: notificationsCleared,
         notificationsClearedAt: notificationsClearedAt,
         dismissedNotificationIds: dismissedNotificationIds,
+        hiddenPostIds: hiddenPostIds,
       );
     } catch (_) {
       return null;
@@ -1831,6 +1877,86 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  UserModel? getKnownProfile(String authorId, String authorName) {
+    if (authorId.isNotEmpty && _knownProfiles.containsKey(authorId)) {
+      return _knownProfiles[authorId];
+    }
+    final normalized = authorName.trim().toLowerCase();
+    if (normalized.isNotEmpty) {
+      for (final p in _knownProfiles.values) {
+        if (p.name.trim().toLowerCase() == normalized) {
+          return p;
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<UserModel?> fetchProfileForCreator(
+    String authorId,
+    String authorName,
+  ) async {
+    final cached = getKnownProfile(authorId, authorName);
+    if (cached != null &&
+        cached.email.trim().isNotEmpty &&
+        cached.department.trim().isNotEmpty) {
+      return cached;
+    }
+
+    final client = _client;
+    if (client == null) return cached;
+
+    try {
+      List<dynamic> rows = const [];
+      if (authorId.trim().isNotEmpty) {
+        rows = await client
+            .from('profiles')
+            .select()
+            .eq('user_id', authorId.trim())
+            .limit(1)
+            .timeout(const Duration(seconds: 8));
+      }
+      if (rows.isEmpty && authorName.trim().isNotEmpty) {
+        rows = await client
+            .from('profiles')
+            .select()
+            .ilike('name', authorName.trim())
+            .limit(1)
+            .timeout(const Duration(seconds: 8));
+      }
+      if (rows.isEmpty) return cached;
+
+      final row = rows.first as Map<String, dynamic>;
+      final uid = row['user_id']?.toString() ?? authorId;
+      final avatar = _sanitizeAvatarUrl(row['avatar_url']?.toString()) ?? '';
+      final user = UserModel(
+        id: uid,
+        name: row['name']?.toString() ?? authorName,
+        email: row['email']?.toString() ?? '',
+        studentOrEmployeeId: row['student_or_employee_id']?.toString() ?? '',
+        department: row['department']?.toString() ?? '',
+        year: row['year']?.toString() ?? '',
+        mobileNumber: row['mobile_number']?.toString() ?? '',
+        avatarUrl: avatar,
+        roles: const [UserRole.student],
+        savedPostIds: const [],
+        registeredEventIds: const [],
+      );
+
+      if (uid.isNotEmpty) {
+        _knownProfiles[uid] = user;
+        if (avatar.isNotEmpty) {
+          _authorAvatarCache[uid] = avatar;
+        }
+        notifyListeners();
+      }
+      return user;
+    } catch (e) {
+      debugPrint('StudentHub: fetchProfileForCreator failed: $e');
+      return cached;
+    }
+  }
+
   /// Normalizes a user's role list so elevated creator roles (`faculty`,
   /// `eventHost`) operate directly without a redundant `student` role to swap
   /// between. Falls back to `[UserRole.student]` if empty.
@@ -1919,11 +2045,17 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                 final id = payload['id']?.toString() ?? '';
                 final title = payload['title']?.toString() ?? '';
                 final body = payload['body']?.toString() ?? '';
+                final targetUserId = payload['target_user_id']?.toString() ?? '';
+                if (targetUserId.isNotEmpty && targetUserId != currentUser.id) {
+                  return;
+                }
                 if (id.isNotEmpty && title.isNotEmpty) {
                   final broadcastNotifId = 'notif_admin_broadcast_$id';
                   final isUpdate = id.startsWith('announcement_update_') ||
                       title.toLowerCase().contains('update');
-                  final displayTitle = title.startsWith('📢') || title.startsWith('🚀')
+                  final displayTitle = title.startsWith('📢') ||
+                          title.startsWith('🚀') ||
+                          title.startsWith('⚠️')
                       ? title
                       : (isUpdate ? '🚀 $title' : '📢 $title');
                   if (!_notifications.any((n) => n.id == broadcastNotifId) &&
@@ -1940,6 +2072,15 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                         relatedPostId: isUpdate ? 'app_update' : null,
                       ),
                     );
+                    if (id.startsWith('warn_') || targetUserId.isNotEmpty) {
+                      unawaited(
+                        PushService.instance.showOsNotification(
+                          title: displayTitle,
+                          body: body,
+                          isUrgent: true,
+                        ),
+                      );
+                    }
                     _invalidateDataCaches();
                     notifyListeners();
                     _scheduleLocalSave();
@@ -1964,15 +2105,21 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                       // Same guard as the postgres realtime handler: the
                       // broadcast echo carries the author's own post row as it
                       // was written to the server — sanitized, with any still
-                      //-uploading device-only images stripped. Never let the
+                      // -uploading device-only images stripped. Never let the
                       // echo downgrade the better in-memory version.
                       final downgrade =
                           !_hasUsableRemoteSource(post) &&
                           (_hasUsableRemoteSource(existing) ||
                               _hasDeviceOnlySources(existing));
                       if (!downgrade) _posts[idx] = post;
-                    } else {
-                      _posts.insert(0, post);
+                    } else if (post.authorId == currentUser.id) {
+                      if (!_publishingPostTitles.containsKey(post.id)) {
+                        _posts.insert(0, post);
+                      }
+                    } else if (!_pendingRemotePosts.any(
+                      (p) => p.id == post.id,
+                    )) {
+                      _pendingRemotePosts.insert(0, post);
                     }
                     _invalidateDataCaches();
                     notifyListeners();
@@ -2139,8 +2286,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
               (_hasUsableRemoteSource(existing) ||
                   _hasDeviceOnlySources(existing));
           if (!downgrade) _posts[idx] = post;
-        } else {
-          _posts.insert(0, post);
+        } else if (post.authorId == currentUser.id) {
+          if (!_publishingPostTitles.containsKey(post.id)) {
+            _posts.insert(0, post);
+          }
+        } else if (!_pendingRemotePosts.any((p) => p.id == post.id)) {
+          _pendingRemotePosts.insert(0, post);
         }
 
         // Respect the "notifications cleared" marker exactly like the sync
@@ -2291,7 +2442,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _presenceChannel = null;
   }
 
-  Future<({bool success, bool changed})> _syncFromBackend() async {
+  Future<({bool success, bool changed})> _syncFromBackend({
+    bool bufferNewPosts = false,
+  }) async {
     final client = _client;
     if (client == null) {
       _recordReachability(false);
@@ -2338,7 +2491,11 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             )
             .toList();
         final newRemote = fetched
-            .where((p) => !_posts.any((local) => local.id == p.id))
+            .where(
+              (p) =>
+                  !_posts.any((local) => local.id == p.id) &&
+                  !_pendingRemotePosts.any((pending) => pending.id == p.id),
+            )
             .toList();
 
         // In-app notification for every post synced from server if not already present or cleared.
@@ -2362,7 +2519,28 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             changed = true;
           }
         }
-        _posts = [...localOnly, ...fetched];
+        if (bufferNewPosts) {
+          final existingIds = _posts.map((p) => p.id).toSet();
+          final updatedExisting = fetched
+              .where((p) => existingIds.contains(p.id))
+              .toList();
+          final bufferedForPill = newRemote
+              .where((p) => p.authorId != currentUser.id)
+              .toList();
+          final ownNew = newRemote
+              .where(
+                (p) =>
+                    p.authorId == currentUser.id &&
+                    !_publishingPostTitles.containsKey(p.id),
+              )
+              .toList();
+          if (bufferedForPill.isNotEmpty) {
+            _pendingRemotePosts.insertAll(0, bufferedForPill);
+          }
+          _posts = [...localOnly, ...ownNew, ...updatedExisting];
+        } else {
+          _posts = [...localOnly, ...fetched];
+        }
         for (final post in localOnly) {
           _persistPost(post);
         }
@@ -2449,6 +2627,13 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       for (final row in rows) {
         final id = row['id']?.toString();
         if (id == null || id.isEmpty) continue;
+        final branch = row['branch']?.toString() ?? 'ALL';
+        if (branch.startsWith('USER:')) {
+          final targetUserId = branch.substring(5).trim();
+          if (targetUserId.isNotEmpty && targetUserId != currentUser.id) {
+            continue;
+          }
+        }
         final title = row['title']?.toString() ?? '';
         if (title.isEmpty) continue;
         final broadcastNotifId = 'notif_admin_broadcast_$id';
@@ -2501,20 +2686,32 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           continue;
         }
 
-        final displayTitle = title.startsWith('📢') || title.startsWith('🚀')
+        final displayTitle = title.startsWith('📢') ||
+                title.startsWith('🚀') ||
+                title.startsWith('⚠️')
             ? title
             : (isUpdate ? '🚀 $title' : '📢 $title');
+        final rawBody = row['body']?.toString() ?? '';
         _notifications.insert(
           0,
           NotificationModel(
             id: broadcastNotifId,
             title: displayTitle,
-            body: '${row['body']?.toString() ?? ''}\n\nBy Admin',
+            body: '$rawBody\n\nBy Admin',
             category: NotificationCategory.general,
             timestamp: createdAt.toLocal(),
             relatedPostId: isUpdate ? 'app_update' : null,
           ),
         );
+        if (id.startsWith('warn_') && branch.startsWith('USER:')) {
+          unawaited(
+            PushService.instance.showOsNotification(
+              title: displayTitle,
+              body: rawBody,
+              isUrgent: true,
+            ),
+          );
+        }
         changed = true;
       }
       if (changed) {
@@ -3651,12 +3848,23 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         );
       } catch (_) {}
       final idx = _posts.indexWhere((p) => p.id == post.id);
-      if (idx != -1) _posts[idx] = stored;
+      if (idx != -1) {
+        _posts[idx] = stored;
+      } else {
+        _posts.insert(0, stored);
+      }
       _serverKnownIds.add(post.id);
       if (_hasDeviceOnlySources(stored)) _scheduleRepersist(stored);
     } catch (e) {
       debugPrint('StudentHub: post ${post.id} persistence failed: $e');
+      if (!_posts.any((p) => p.id == post.id)) {
+        _posts.insert(0, post);
+      }
       _scheduleLocalSave();
+    } finally {
+      _publishingPostTitles.remove(post.id);
+      _invalidateDataCaches();
+      notifyListeners();
     }
   }
   /// left untouched. Transient upload failures are retried; a persistent
@@ -4001,7 +4209,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     final cached = _feedCacheValue;
     if (key == _feedCacheKey && cached != null) return cached;
 
-    List<PostModel> list = List.from(_posts);
+    List<PostModel> list = _posts
+        .where((p) => !_hiddenPostIds.contains(p.id))
+        .toList();
 
     if (excludeEvents) {
       list = list.where((p) => !p.isEvent).toList();
@@ -4175,6 +4385,51 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // --- Post Actions ---
+  Future<void> hidePost(String postId) async {
+    if (_hiddenPostIds.add(postId)) {
+      _invalidateDataCaches();
+      notifyListeners();
+      _scheduleLocalSave();
+    }
+  }
+
+  Future<void> unhidePost(String postId) async {
+    if (_hiddenPostIds.remove(postId)) {
+      _invalidateDataCaches();
+      notifyListeners();
+      _scheduleLocalSave();
+    }
+  }
+
+  Future<bool> reportPost(PostModel post, String reason) async {
+    try {
+      final client = _client;
+      if (client == null) return false;
+      final id = 'report_${DateTime.now().millisecondsSinceEpoch}_${post.id}';
+      final content = post.title.isNotEmpty
+          ? (post.description.isNotEmpty
+              ? '${post.title}\n\n${post.description}'
+              : post.title)
+          : post.description;
+      await client.from('reported_posts').insert({
+        'id': id,
+        'post_id': post.id,
+        'post_content': content,
+        'author_name': post.authorName,
+        'author_id': post.authorId,
+        'reporter_name': currentUser.name,
+        'reporter_id': currentUser.id,
+        'reason': reason,
+        'status': 'pending',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      return true;
+    } catch (e) {
+      debugPrint('StudentHub: reportPost failed: $e');
+      return false;
+    }
+  }
+
   void toggleSavePost(String postId) {
     List<String> updatedSaved = List.from(currentUser.savedPostIds);
     int postIndex = _posts.indexWhere((p) => p.id == postId);
@@ -5002,10 +5257,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     if (newPost.authorAvatarUrl == null || newPost.authorAvatarUrl!.isEmpty) {
       newPost = newPost.copyWith(authorAvatarUrl: currentUser.avatarUrl);
     }
-    _posts.insert(0, newPost);
     _notifications.insert(0, _postNotification(newPost, publishedByMe: true));
-    _invalidateDataCaches();
-    notifyListeners();
     unawaited(
       AnalyticsService.instance.logEvent(
         newPost.isEvent ? 'create_event' : 'create_post',
@@ -5013,10 +5265,17 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       ),
     );
     if (_client == null) {
-      // No backend reachable at publish time: the post stays on this device
-      // only and is never uploaded on a later sync.
+      // No backend reachable at publish time: insert immediately as device-only.
+      _posts.insert(0, newPost);
       _deviceOnlyPostIds.add(newPost.id);
+      _invalidateDataCaches();
+      notifyListeners();
     } else {
+      // Show the compact "Publishing..." strip while uploading; the finished
+      // post appears in _posts once _persistPost completes.
+      _publishingPostTitles[newPost.id] = newPost.title;
+      _invalidateDataCaches();
+      notifyListeners();
       _persistPost(newPost);
       final isEvent = newPost.isEvent;
       final isGallery = newPost.category == PostCategory.gallery;
@@ -6393,6 +6652,7 @@ class _LocalState {
     this.notificationsCleared = false,
     this.notificationsClearedAt,
     this.dismissedNotificationIds = const {},
+    this.hiddenPostIds = const {},
   });
 
   final UserModel currentUser;
@@ -6410,6 +6670,7 @@ class _LocalState {
   final bool notificationsCleared;
   final DateTime? notificationsClearedAt;
   final Set<String> dismissedNotificationIds;
+  final Set<String> hiddenPostIds;
 }
 
 Uint8List _decodeBase64Helper(String base64) => base64Decode(base64);

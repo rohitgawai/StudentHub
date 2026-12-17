@@ -64,7 +64,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     // correct even if the live broadcast was missed while offline/closed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<MockDataService>().refreshProfileLikesFor(widget.authorId);
+        final ds = context.read<MockDataService>();
+        ds.refreshProfileLikesFor(widget.authorId);
+        ds.fetchProfileForCreator(widget.authorId, widget.authorName);
       }
     });
     _likeScaleAnim = TweenSequence<double>([
@@ -290,6 +292,14 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final isLiked = dataService.isProfileLiked(widget.authorId);
     final profileLikesCount = dataService.getProfileLikes(widget.authorId);
 
+    final knownProfile = isMe
+        ? dataService.currentUser
+        : dataService.getKnownProfile(widget.authorId, widget.authorName);
+
+    final fullName = (knownProfile != null && knownProfile.name.trim().isNotEmpty)
+        ? knownProfile.name.trim()
+        : widget.authorName;
+
     // Resolve avatar URL
     final resolvedDynamicAvatar = isMe
         ? dataService.currentUser.avatarUrl
@@ -298,25 +308,39 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         ? resolvedDynamicAvatar
         : (widget.authorAvatarUrl ?? '');
 
-    // Resolve department & year
-    final dept = widget.department ??
-        (isMe
-            ? dataService.currentUser.department
+    // Resolve department, academic year (excluded for faculty), email & ID
+    final dept = (knownProfile != null && knownProfile.department.trim().isNotEmpty)
+        ? knownProfile.department.trim()
+        : ((widget.department != null && widget.department!.trim().isNotEmpty)
+            ? widget.department!.trim()
             : 'Department Member');
-    final academicYear = (widget.year != null &&
-            widget.year!.trim().isNotEmpty &&
-            widget.year!.trim().toLowerCase() != 'all' &&
-            widget.year!.trim().toLowerCase() != 'all academic years')
-        ? widget.year!
-        : (isMe &&
-                dataService.currentUser.year.toLowerCase() != 'all' &&
-                dataService.currentUser.year.toLowerCase() != 'all academic years'
-            ? dataService.currentUser.year
-            : '');
-    final email = widget.email ??
-        (isMe ? dataService.currentUser.email : '');
-    final studentId = widget.studentOrEmployeeId ??
-        (isMe ? dataService.currentUser.studentOrEmployeeId : '');
+
+    String sanitizeYear(String? raw) {
+      final y = (raw ?? '').trim();
+      final lower = y.toLowerCase();
+      if (y.isEmpty ||
+          y == 'N/A' ||
+          lower == 'all' ||
+          lower == 'all academic years' ||
+          lower == 'campus student') {
+        return '';
+      }
+      return y;
+    }
+
+    final academicYear = widget.authorRole == UserRole.faculty
+        ? ''
+        : (sanitizeYear(knownProfile?.year).isNotEmpty
+            ? sanitizeYear(knownProfile?.year)
+            : sanitizeYear(widget.year));
+
+    final email = (knownProfile != null && knownProfile.email.trim().isNotEmpty)
+        ? knownProfile.email.trim()
+        : (widget.email ?? '');
+    final studentId =
+        (knownProfile != null && knownProfile.studentOrEmployeeId.trim().isNotEmpty)
+            ? knownProfile.studentOrEmployeeId.trim()
+            : (widget.studentOrEmployeeId ?? '');
 
     // Creator's posts & events
     final allPosts = dataService.posts;
@@ -448,9 +472,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                     ),
                     const SizedBox(height: 8),
 
-                    // Name
+                    // Name (always full entered name on creator profile)
                     Text(
-                      widget.authorName,
+                      fullName,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 18,

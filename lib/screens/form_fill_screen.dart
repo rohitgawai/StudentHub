@@ -5,6 +5,7 @@ import '../models/post_model.dart';
 import '../models/user_model.dart';
 import '../services/mock_data_service.dart';
 import '../utils/date_formatter.dart';
+import '../widgets/cancel_registration_dialog.dart';
 
 /// Opens the registration/response form for a post. Routes based on state:
 ///  - not registered & form attached  -> editable form, prefilled from profile
@@ -466,57 +467,15 @@ class _FormFillScreenState extends State<FormFillScreen> {
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.red.shade600,
                     ),
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (dialogCtx) => AlertDialog(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          title: const Row(
-                            children: [
-                              Icon(Icons.warning_amber_rounded,
-                                  color: Colors.amber, size: 24),
-                              SizedBox(width: 8),
-                              Text('Cancel Registration?',
-                                  style: TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                          content: const Text(
-                            'You cant register again,So are tou sure cancel registration ?',
-                            style: TextStyle(fontSize: 14, height: 1.4),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(dialogCtx).pop(),
-                              child: const Text('No',
-                                  style: TextStyle(fontWeight: FontWeight.bold)),
-                            ),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.red,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              onPressed: () {
-                                Navigator.of(dialogCtx).pop();
-                                _service.cancelRegistrationPermanently(widget.post.id);
-                                if (mounted) Navigator.of(context).pop();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Registration cancelled.'),
-                                    backgroundColor: Colors.redAccent,
-                                  ),
-                                );
-                              },
-                              child: const Text('Yes',
-                                  style: TextStyle(fontWeight: FontWeight.bold)),
-                            ),
-                          ],
+                    onPressed: () async {
+                      final confirmed = await showCancelRegistrationDialog(context);
+                      if (!confirmed || !context.mounted) return;
+                      _service.cancelRegistrationPermanently(widget.post.id);
+                      if (mounted) Navigator.of(context).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Registration cancelled.'),
+                          backgroundColor: Color(0xFFE11D48),
                         ),
                       );
                     },

@@ -17,3 +17,6 @@ For help getting started with Flutter development, view the
 samples, guidance on mobile development, and a full API reference.
 
 There are added flutter skills which you can use too
+
+flutter test - 
+flutter run --release --dart-define=PUSH_SECRET=studenthub-dev-push-secret

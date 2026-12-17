@@ -5,6 +5,7 @@ import '../services/mock_data_service.dart';
 import '../widgets/post_card.dart';
 import '../widgets/post_card_skeleton.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/feed_status_overlay.dart';
 
 class HomeFeedScreen extends StatefulWidget {
   const HomeFeedScreen({super.key});
@@ -15,6 +16,7 @@ class HomeFeedScreen extends StatefulWidget {
 
 class _HomeFeedScreenState extends State<HomeFeedScreen> {
   final scrollController = ScrollController();
+  bool _isRefreshing = false;
 
   @override
   void dispose() {
@@ -33,8 +35,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   }
 
   Future<void> _handleRefresh(MockDataService dataService) async {
+    setState(() => _isRefreshing = true);
     final success = await dataService.refreshFeed();
     if (mounted) {
+      setState(() => _isRefreshing = false);
       if (success) {
         AppToast.showSuccess(context, 'Campus feed refreshed');
       } else {
@@ -78,71 +82,94 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
+          if (dataService.isPublishingPost)
+            PublishingStatusStrip(title: dataService.publishingPostTitle),
           // Pull-to-refresh feed; skeleton placeholders while initial data loads
           Expanded(
-            child: RefreshIndicator(
-              color: cfg.primaryColor,
-              onRefresh: () => _handleRefresh(dataService),
-              child: isLoading
-                  ? const FeedSkeleton()
-                  : posts.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      children: const [
-                        SizedBox(height: 100),
-                        Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.feed_outlined,
-                                size: 64,
-                                color: Colors.grey,
-                              ),
-                              SizedBox(height: 12),
-                              Text(
-                                'No posts for your year yet.',
-                                style: TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
+            child: Stack(
+              children: [
+                RefreshIndicator(
+                  color: cfg.primaryColor,
+                  onRefresh: () => _handleRefresh(dataService),
+                  child: (isLoading || _isRefreshing)
+                      ? const FeedSkeleton()
+                      : posts.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
                           ),
+                          children: const [
+                            SizedBox(height: 100),
+                            Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.feed_outlined,
+                                    size: 64,
+                                    color: Colors.grey,
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'No posts for your year yet.',
+                                    style: TextStyle(
+                                      color: Colors.grey,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : ListView.builder(
+                          controller: scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
+                          padding: const EdgeInsets.only(bottom: 96),
+                          itemCount: posts.length,
+                          itemBuilder: (context, index) {
+                            final post = posts[index];
+                            return PostCard(
+                              key: ValueKey(post.id),
+                              post: post,
+                              config: cfg,
+                              isSaved: savedIds.contains(post.id),
+                              isRegistered: registeredIds.contains(post.id),
+                              isCongratulated: congratulatedIds.contains(post.id),
+                              isLiked: likedIds.contains(post.id),
+                              currentUserId: dataService.currentUser.id,
+                              onToggleSave: () =>
+                                  _handleToggleSave(dataService, post),
+                              onToggleRegister: () =>
+                                  _handleToggleRegister(dataService, post),
+                              onToggleCongratulate: () =>
+                                  _handleToggleCongratulate(dataService, post),
+                              onToggleLike: () =>
+                                  _handleToggleLike(dataService, post),
+                            );
+                          },
                         ),
-                      ],
-                    )
-                  : ListView.builder(
-                      controller: scrollController,
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
+                ),
+                if (dataService.pendingNewPostsCount > 0)
+                  Positioned(
+                    top: 10,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: NewPostsFloatingPill(
+                        count: dataService.pendingNewPostsCount,
+                        noun: 'post',
+                        onTap: () {
+                          dataService.flushPendingPosts();
+                          scrollToTop();
+                        },
                       ),
-                      padding: const EdgeInsets.only(bottom: 96),
-                      itemCount: posts.length,
-                      itemBuilder: (context, index) {
-                        final post = posts[index];
-                        return PostCard(
-                          key: ValueKey(post.id),
-                          post: post,
-                          config: cfg,
-                          isSaved: savedIds.contains(post.id),
-                          isRegistered: registeredIds.contains(post.id),
-                          isCongratulated: congratulatedIds.contains(post.id),
-                          isLiked: likedIds.contains(post.id),
-                          currentUserId: dataService.currentUser.id,
-                          onToggleSave: () =>
-                              _handleToggleSave(dataService, post),
-                          onToggleRegister: () =>
-                              _handleToggleRegister(dataService, post),
-                          onToggleCongratulate: () =>
-                              _handleToggleCongratulate(dataService, post),
-                          onToggleLike: () => _handleToggleLike(dataService, post),
-                        );
-                      },
                     ),
+                  ),
+              ],
             ),
           ),
         ],

@@ -542,6 +542,107 @@ class AdminSupabaseService extends ChangeNotifier {
     }
   }
 
+  Future<bool> warnAuthor({
+    required String authorId,
+    required String authorName,
+    required String reportId,
+    required String warningMessage,
+    bool markResolved = false,
+  }) async {
+    try {
+      final notifId = 'warn_${DateTime.now().millisecondsSinceEpoch}';
+      final title = '⚠️ Moderation Warning';
+
+      if (authorId.trim().isNotEmpty) {
+        try {
+          await _client.from('broadcasts').upsert({
+            'id': notifId,
+            'title': title,
+            'body': warningMessage,
+            'branch': 'USER:$authorId',
+            'year': 'ALL',
+            'author_name': 'Admin',
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+          });
+        } catch (dbErr) {
+          debugPrint('Saving warning to broadcasts error: $dbErr');
+        }
+
+        try {
+          final channel =
+              _broadcastChannel ?? (_client.channel('public:posts')..subscribe());
+          await channel.sendBroadcastMessage(
+            event: 'admin_broadcast',
+            payload: {
+              'id': notifId,
+              'title': title,
+              'body': warningMessage,
+              'category': 'announcement',
+              'target_user_id': authorId,
+              'created_at': DateTime.now().toUtc().toIso8601String(),
+            },
+          );
+        } catch (rtErr) {
+          debugPrint('Realtime warning broadcast error: $rtErr');
+        }
+
+        try {
+          await http
+              .post(
+                Uri.parse(SupabaseConfig.pushFunctionUrl),
+                headers: {
+                  'Content-Type': 'application/json',
+                  if (SupabaseConfig.pushSecret.isNotEmpty)
+                    'X-Push-Secret': SupabaseConfig.pushSecret,
+                },
+                body: jsonEncode({
+                  'post_id': notifId,
+                  'title': title,
+                  'body': warningMessage,
+                  'category': 'announcement',
+                  'author_id': 'admin_official',
+                  'device_id': 'admin_panel',
+                  'type': 'moderation_warning',
+                  'recipient_user_id': authorId,
+                  'skip_sender_device': false,
+                }),
+              )
+              .timeout(const Duration(seconds: 10));
+        } catch (pushErr) {
+          debugPrint('Warning push error: $pushErr');
+        }
+      }
+
+      await _client
+          .from('reported_posts')
+          .update({'status': markResolved ? 'resolved' : 'warned'})
+          .eq('id', reportId);
+      await fetchReportedContent();
+      return true;
+    } catch (e) {
+      debugPrint('Warn author error: $e');
+      return false;
+    }
+  }
+
+  Future<bool> warnAndDeletePost({
+    required String postId,
+    required String reportId,
+    required String authorId,
+    required String authorName,
+    required String warningMessage,
+  }) async {
+    final warned = await warnAuthor(
+      authorId: authorId,
+      authorName: authorName,
+      reportId: reportId,
+      warningMessage: warningMessage,
+      markResolved: true,
+    );
+    final deleted = await deletePost(postId, reportId);
+    return warned && deleted;
+  }
+
   // --- 5. Broadcast Push Announcements (Push Notification & In-App Bell) ---
   Future<bool> sendBroadcastAnnouncement({
     required String title,

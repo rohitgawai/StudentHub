@@ -1,8 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import '../models/form_models.dart';
 import '../models/post_model.dart';
 import '../services/device_file_service.dart';
 import 'app_image.dart';
+import 'banner_image_crop_dialog.dart';
 import 'link_form_editor.dart';
 import 'post_image_zoom_modal.dart';
 
@@ -186,6 +191,11 @@ class AttachmentsSectionCard extends StatefulWidget {
   final ValueChanged<List<PostLink>>? onLinksChanged;
   final ValueChanged<FormDefinition?>? onFormChanged;
 
+  /// When non-null (used for Event & Workshop cover banners), picking the
+  /// 1st image opens an interactive crop/adjust modal locked to this aspect
+  /// ratio, and the preview uses the same banner proportions.
+  final double? bannerAspectRatio;
+
   const AttachmentsSectionCard({
     super.key,
     this.initialImageUrl,
@@ -196,6 +206,7 @@ class AttachmentsSectionCard extends StatefulWidget {
     this.initialFormLabel = 'Response Form',
     this.onLinksChanged,
     this.onFormChanged,
+    this.bannerAspectRatio,
   });
 
   @override
@@ -205,6 +216,8 @@ class AttachmentsSectionCard extends StatefulWidget {
 class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
   String? _selectedImageUrl;
   String? _selectedImageName;
+  Uint8List? _originalImageBytes;
+  String? _originalImageName;
   String? _selectedPdfTitle;
   String? _selectedPdfSize;
   String? _selectedPdfUrl;
@@ -222,7 +235,33 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
     try {
       final picked = await pickImageFromDevice();
       if (picked == null || !mounted) return;
+
+      final bannerRatio = widget.bannerAspectRatio;
+      if (bannerRatio != null) {
+        final bytes = await _resolvePickedBytes(picked);
+        if (!mounted) return;
+        if (bytes != null && bytes.isNotEmpty) {
+          final result = await showBannerImageCropDialog(
+            context,
+            imageBytes: bytes,
+            fileName: picked.name,
+            aspectRatio: bannerRatio,
+          );
+          if (result == null || !mounted) return;
+          setState(() {
+            _originalImageBytes = bytes;
+            _originalImageName = picked.name;
+            _selectedImageUrl = result.dataUri;
+            _selectedImageName = result.fileName;
+          });
+          widget.onImageSelected(_selectedImageUrl);
+          return;
+        }
+      }
+
       setState(() {
+        _originalImageBytes = picked.bytes;
+        _originalImageName = picked.name;
         _selectedImageUrl = picked.source;
         _selectedImageName = picked.name;
       });
@@ -238,10 +277,51 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
     }
   }
 
+  Future<Uint8List?> _resolvePickedBytes(PickedDeviceFile picked) async {
+    if (picked.bytes != null && picked.bytes!.isNotEmpty) {
+      return picked.bytes;
+    }
+    if (picked.path != null && picked.path!.isNotEmpty) {
+      try {
+        return await File(picked.path!).readAsBytes();
+      } catch (_) {
+        return null;
+      }
+    }
+    final src = picked.source;
+    if (src != null && src.startsWith('data:')) {
+      final comma = src.indexOf(',');
+      if (comma != -1) {
+        return base64Decode(src.substring(comma + 1));
+      }
+    }
+    return null;
+  }
+
+  Future<void> _reAdjustBanner() async {
+    final bannerRatio = widget.bannerAspectRatio;
+    final bytes = _originalImageBytes;
+    if (bannerRatio == null || bytes == null) return;
+    final result = await showBannerImageCropDialog(
+      context,
+      imageBytes: bytes,
+      fileName: _originalImageName ?? _selectedImageName ?? 'banner.jpg',
+      aspectRatio: bannerRatio,
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _selectedImageUrl = result.dataUri;
+      _selectedImageName = result.fileName;
+    });
+    widget.onImageSelected(_selectedImageUrl);
+  }
+
   void _clearImage() {
     setState(() {
       _selectedImageUrl = null;
       _selectedImageName = null;
+      _originalImageBytes = null;
+      _originalImageName = null;
     });
     widget.onImageSelected(null);
   }
@@ -319,7 +399,11 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
                 child: AttachmentActionButton(
                   icon: Icons.add_photo_alternate_outlined,
                   label: hasImage ? 'Change Image' : 'Upload Image',
-                  helperText: 'JPG, PNG (Max 10 MB)',
+                  helperText: widget.bannerAspectRatio == null
+                      ? 'JPG, PNG (Max 10 MB)'
+                      : (widget.bannerAspectRatio! >= 2.4
+                          ? 'Banner 14:5 • JPG, PNG'
+                          : 'Cover 16:10 • JPG, PNG'),
                   isActive: hasImage,
                   onTap: _pickImage,
                 ),
@@ -350,13 +434,61 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
                       imageUrl: _selectedImageUrl!,
                       title: _selectedImageName ?? 'Attached Photo',
                     ),
-                    child: AppImage(
-                      source: _selectedImageUrl,
-                      height: 140,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
+                    child: widget.bannerAspectRatio != null
+                        ? AspectRatio(
+                            aspectRatio: widget.bannerAspectRatio!,
+                            child: AppImage(
+                              source: _selectedImageUrl,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : AppImage(
+                            source: _selectedImageUrl,
+                            height: 140,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
                   ),
+                  if (widget.bannerAspectRatio != null &&
+                      _originalImageBytes != null)
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Material(
+                        color: Colors.black.withValues(alpha: 0.62),
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          onTap: _reAdjustBanner,
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.crop_rounded,
+                                  size: 13,
+                                  color: Colors.white,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Adjust',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: 8,
                     bottom: 8,

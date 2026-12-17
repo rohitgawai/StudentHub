@@ -324,6 +324,61 @@ class PushService {
     _maybeSyncAfterPush(data, title: title, body: body);
   }
 
+  /// Displays an OS-level local notification immediately (used for targeted
+  /// moderation warnings or foreground alerts).
+  Future<void> showOsNotification({
+    required String title,
+    required String body,
+    String? payload,
+    bool isUrgent = false,
+  }) async {
+    if (kIsWeb) return;
+    try {
+      final channelId = isUrgent ? 'urgent_notices' : 'general_posts';
+      final channelName =
+          isUrgent ? 'Urgent Campus Notices' : 'General Campus Feed';
+      final channelDesc = isUrgent
+          ? 'Critical and time-sensitive campus announcements'
+          : 'Announcements, academic updates and placement notices';
+      final notifColor =
+          isUrgent ? const Color(0xFFDC2626) : const Color(0xFF4F46E5);
+
+      final bigTextStyle = BigTextStyleInformation(
+        body,
+        htmlFormatBigText: false,
+        contentTitle: title,
+        htmlFormatContentTitle: false,
+        summaryText: 'StudentHub MIT',
+        htmlFormatSummaryText: false,
+      );
+
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          channelId,
+          channelName,
+          channelDescription: channelDesc,
+          importance: Importance.max,
+          priority: Priority.high,
+          color: notifColor,
+          styleInformation: bigTextStyle,
+          enableVibration: true,
+          channelShowBadge: true,
+          icon: '@mipmap/ic_launcher',
+        ),
+      );
+
+      await _localNotifications.show(
+        id: DateTime.now().microsecondsSinceEpoch.remainder(1 << 31),
+        title: title,
+        body: body,
+        notificationDetails: details,
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('StudentHub: showOsNotification failed: $e');
+    }
+  }
+
   /// Refreshes the feed right after a push-related event so the in-app bell is
   /// never more than a second behind the system notification.
   void _maybeSyncAfterPush(

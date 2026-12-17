@@ -101,14 +101,26 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
         return;
       }
 
+      String? serverError;
+      try {
+        final decodedErr = jsonDecode(res.body);
+        if (decodedErr is Map<String, dynamic>) {
+          serverError = decodedErr['error']?.toString();
+        }
+      } catch (_) {}
+
       String message = 'Invalid Admin Email or Password. Please check credentials.';
       if (res.statusCode == 401) {
-        message = 'Wrong password. Please try again.';
+        if (serverError == 'wrong_password') {
+          message = 'Wrong password. Please try again.';
+        } else {
+          message = 'Admin service unauthorized. Check PUSH_SECRET configuration.';
+        }
       } else if (res.statusCode == 403) {
         message = 'This account does not have admin access.';
       } else if (res.statusCode == 404) {
         message = 'Account not found. Please check the email.';
-      } else if (res.statusCode == 401 || res.statusCode == 500) {
+      } else if (res.statusCode == 500) {
         message = 'Admin service unavailable (${res.statusCode}). Try again later.';
       }
       if (mounted) {

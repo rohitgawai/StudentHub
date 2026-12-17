@@ -4,7 +4,9 @@ import '../config/app_config.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
 import '../widgets/post_card.dart';
+import '../widgets/post_card_skeleton.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/feed_status_overlay.dart';
 
 class EventsScreen extends StatefulWidget {
   const EventsScreen({super.key});
@@ -68,15 +70,30 @@ class _EventsScreenState extends State<EventsScreen>
     final dataService = context.watch<MockDataService>();
     final cfg = dataService.config;
     final user = dataService.currentUser;
-    // Filter by Event, Workshop, and Registered
+    // Filter by Event, Workshop, and Registered (excluding hidden posts)
     final eventsOnly = dataService.posts
-        .where((p) => p.category == PostCategory.event && dataService.matchesYear(p))
+        .where(
+          (p) =>
+              !dataService.isPostHidden(p.id) &&
+              p.category == PostCategory.event &&
+              dataService.matchesYear(p),
+        )
         .toList();
     final workshopsOnly = dataService.posts
-        .where((p) => p.category == PostCategory.workshop && dataService.matchesYear(p))
+        .where(
+          (p) =>
+              !dataService.isPostHidden(p.id) &&
+              p.category == PostCategory.workshop &&
+              dataService.matchesYear(p),
+        )
         .toList();
     final registeredEvents = dataService.posts
-        .where((e) => e.isEvent && user.registeredEventIds.contains(e.id))
+        .where(
+          (e) =>
+              !dataService.isPostHidden(e.id) &&
+              e.isEvent &&
+              user.registeredEventIds.contains(e.id),
+        )
         .toList();
 
     final savedIds = user.savedPostIds.toSet();
@@ -128,10 +145,14 @@ class _EventsScreenState extends State<EventsScreen>
               ],
             ),
           ),
+          if (dataService.isPublishingPost)
+            PublishingStatusStrip(title: dataService.publishingPostTitle),
           Expanded(
-            child: TabBarView(
-              controller: tabController,
-        children: [
+            child: Stack(
+              children: [
+                TabBarView(
+                  controller: tabController,
+                  children: [
           _buildEventList(
             context,
             eventsOnly,
@@ -172,6 +193,24 @@ class _EventsScreenState extends State<EventsScreen>
             onRefresh: () => _handleRefresh(dataService),
           ),
         ],
+                ),
+                if (dataService.pendingNewEventsCount > 0)
+                  Positioned(
+                    top: 10,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: NewPostsFloatingPill(
+                        count: dataService.pendingNewEventsCount,
+                        noun: 'event',
+                        onTap: () {
+                          dataService.flushPendingPosts();
+                          scrollToTop();
+                        },
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -192,6 +231,9 @@ class _EventsScreenState extends State<EventsScreen>
     String emptyMessage = 'No upcoming events found.',
     Future<void> Function()? onRefresh,
   }) {
+    if (isRefreshing) {
+      return const FeedSkeleton();
+    }
     if (events.isEmpty) {
       return Center(
         child: Column(

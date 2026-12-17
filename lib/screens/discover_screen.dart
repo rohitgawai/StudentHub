@@ -804,7 +804,7 @@ class _TrendingHighlightCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${post.authorName} • ${post.department}',
+                            '${post.displayAuthorName} • ${post.department}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

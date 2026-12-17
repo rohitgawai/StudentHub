@@ -15,6 +15,7 @@ import 'role_application_status_screen.dart';
 import 'dashboards/faculty_dashboard_screen.dart';
 import '../services/update_service.dart';
 import 'dashboards/event_host_dashboard_screen.dart';
+import 'hidden_posts_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -1321,6 +1322,11 @@ class ProfileOptionsMenu extends StatelessWidget {
           ProfileScreen.showFeedScopeDialog(context, dataService, user.year);
         } else if (val == 'reset_password') {
           ProfileScreen.showResetPasswordDialog(context, dataService, user.email);
+        } else if (val == 'hidden_posts') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (c) => const HiddenPostsScreen()),
+          );
         } else if (val == 'check_updates') {
           UpdateService.instance.checkForUpdate(context, silent: false);
         } else if (val == 'logout') {
@@ -1446,6 +1452,31 @@ class ProfileOptionsMenu extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'hidden_posts',
+            child: Row(
+              children: [
+                Icon(
+                  Icons.visibility_off_outlined,
+                  size: 18,
+                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    dataService.hiddenPostIds.isEmpty
+                        ? 'Hidden Posts'
+                        : 'Hidden Posts (${dataService.hiddenPostIds.length})',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],

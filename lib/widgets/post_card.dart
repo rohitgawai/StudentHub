@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../config/app_config.dart';
@@ -16,6 +17,7 @@ import 'pdf_viewer_modal.dart';
 import 'app_image.dart';
 import 'gallery_viewer_modal.dart';
 import 'post_image_zoom_modal.dart';
+import 'cancel_registration_dialog.dart';
 import '../screens/user_profile_screen.dart';
 
 /// A post card that stays decoupled from the data service, owning the
@@ -81,6 +83,326 @@ class _PostCardState extends State<PostCard> {
   bool get _isGallery => widget.post.category == PostCategory.gallery;
   bool get _isAchievement => widget.post.category == PostCategory.achievement;
 
+  void _copyPostLink(BuildContext context) {
+    final link = 'https://studenthub.edu/post/${widget.post.id}';
+    Clipboard.setData(ClipboardData(text: link));
+    _showActionFeedback(
+      context,
+      'Link copied to clipboard',
+      Icons.link_rounded,
+      const Color(0xFF4F46E5),
+    );
+  }
+
+  void _toggleHidePost(BuildContext context) {
+    final dataService = context.read<MockDataService>();
+    final postId = widget.post.id;
+    final wasHidden = dataService.isPostHidden(postId);
+
+    if (wasHidden) {
+      dataService.unhidePost(postId);
+      _showActionFeedback(
+        context,
+        'Post unhidden and restored to feed',
+        Icons.visibility_outlined,
+        const Color(0xFF059669),
+      );
+      return;
+    }
+
+    dataService.hidePost(postId);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.visibility_off_outlined, color: Colors.white, size: 18),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Post hidden from your feed',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFF1E293B),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Undo',
+          textColor: const Color(0xFF818CF8),
+          onPressed: () {
+            dataService.unhidePost(postId);
+          },
+        ),
+      ),
+    );
+  }
+
+  void _showReportPostDialog(BuildContext context) {
+    const reasons = [
+      'Spam or misleading',
+      'Inappropriate or offensive content',
+      'Harassment or hate speech',
+      'Misinformation / fake notice',
+      'Other',
+    ];
+    String selectedReason = reasons.first;
+    final detailsController = TextEditingController();
+    bool submitting = false;
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            title: const Row(
+              children: [
+                Icon(Icons.flag_rounded, color: Color(0xFFE11D48), size: 22),
+                SizedBox(width: 8),
+                Text(
+                  'Report Post',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Why are you reporting this post?',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  RadioGroup<String>(
+                    groupValue: selectedReason,
+                    onChanged: (val) {
+                      if (!submitting && val != null) {
+                        setDialogState(() => selectedReason = val);
+                      }
+                    },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: reasons
+                          .map(
+                            (reason) => RadioListTile<String>(
+                              value: reason,
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                reason,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: detailsController,
+                    enabled: !submitting,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      hintText: 'Additional details (optional)',
+                      hintStyle: const TextStyle(fontSize: 12.5),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: submitting ? null : () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFE11D48),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: submitting
+                    ? null
+                    : () async {
+                        setDialogState(() => submitting = true);
+                        final extra = detailsController.text.trim();
+                        final fullReason = extra.isEmpty
+                            ? selectedReason
+                            : '$selectedReason — $extra';
+                        final dataService = context.read<MockDataService>();
+                        final ok = await dataService.reportPost(
+                          widget.post,
+                          fullReason,
+                        );
+                        if (dialogCtx.mounted) {
+                          Navigator.of(dialogCtx).pop();
+                        }
+                        if (context.mounted) {
+                          _showActionFeedback(
+                            context,
+                            ok
+                                ? 'Report submitted for admin review'
+                                : 'Could not submit report. Try again.',
+                            ok ? Icons.check_circle_outline : Icons.error_outline,
+                            ok ? const Color(0xFF059669) : const Color(0xFFE11D48),
+                          );
+                        }
+                      },
+                child: submitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Submit Report',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showPostOptionsSheet(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isHidden = context.read<MockDataService>().isPostHidden(widget.post.id);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                if (_isEvent)
+                  ListTile(
+                    leading: Icon(
+                      Icons.ios_share_rounded,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                    title: const Text(
+                      'Share Post',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                    subtitle: const Text(
+                      'Share this post with others',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      _sharePostDynamic(context);
+                    },
+                  ),
+                ListTile(
+                  leading: Icon(
+                    Icons.link_rounded,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                  title: const Text(
+                    'Copy Link',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                  subtitle: const Text(
+                    'Copy post link to clipboard',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _copyPostLink(context);
+                  },
+                ),
+                ListTile(
+                  leading: Icon(
+                    isHidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                  title: Text(
+                    isHidden ? 'Unhide Post' : 'Hide Post',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  subtitle: Text(
+                    isHidden
+                        ? 'Restore this post back to your feed'
+                        : 'You can unhide it anytime from Profile → Hidden Posts',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _toggleHidePost(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.flag_outlined,
+                    color: Color(0xFFE11D48),
+                  ),
+                  title: const Text(
+                    'Report Post',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: Color(0xFFE11D48),
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Flag inappropriate or misleading content for admin review',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _showReportPostDialog(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _sharePostDynamic(BuildContext context) {
     final post = widget.post;
     final String shareText = '''
@@ -126,7 +448,15 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
     final categoryColor = _categoryColor;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return RepaintBoundary(
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+      builder: (context, opacity, child) => Opacity(
+        opacity: opacity,
+        child: child,
+      ),
+      child: RepaintBoundary(
       child: Listener(
         onPointerDown: (_) => setState(() => _pressed = true),
         onPointerUp: (_) => setState(() => _pressed = false),
@@ -198,7 +528,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                   MaterialPageRoute(
                                     builder: (c) => UserProfileScreen(
                                       authorId: post.authorId,
-                                      authorName: post.authorName,
+                                      authorName: post.displayAuthorName,
                                       authorRole: post.authorRole,
                                       authorAvatarUrl: post.authorAvatarUrl,
                                       department: post.department,
@@ -264,7 +594,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                     MaterialPageRoute(
                                       builder: (c) => UserProfileScreen(
                                         authorId: post.authorId,
-                                        authorName: post.authorName,
+                                        authorName: post.displayAuthorName,
                                         authorRole: post.authorRole,
                                         authorAvatarUrl: post.authorAvatarUrl,
                                         department: post.department,
@@ -280,7 +610,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                       children: [
                                         Flexible(
                                           child: Text(
-                                            post.authorName,
+                                            post.displayAuthorName,
                                             style: TextStyle(
                                               fontWeight: FontWeight.w500,
                                               fontSize: 13.5,
@@ -313,6 +643,22 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                 ),
                               ),
                             ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                size: 20,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B),
+                              ),
+                              tooltip: 'Post options',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              onPressed: () => _showPostOptionsSheet(context),
+                            ),
                           ],
                         ),
 
@@ -337,21 +683,14 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                           _ExpandableDescription(text: post.description),
                         ],
 
-                        // Gallery & Cover Images — Only display verified synced images
+                        // Gallery & Cover Images — Render both remote URLs and local/data URIs immediately
                         Builder(
                           builder: (context) {
                             final validGallery = post.imageUrls
-                                .where((u) =>
-                                    u.trim().isNotEmpty &&
-                                    !u.startsWith('data:') &&
-                                    !u.startsWith('local://') &&
-                                    !u.startsWith('file://'))
+                                .where((u) => u.trim().isNotEmpty)
                                 .toList();
                             final hasValidCover = post.imageUrl != null &&
-                                post.imageUrl!.trim().isNotEmpty &&
-                                !post.imageUrl!.startsWith('data:') &&
-                                !post.imageUrl!.startsWith('local://') &&
-                                !post.imageUrl!.startsWith('file://');
+                                post.imageUrl!.trim().isNotEmpty;
 
                             if (_isGallery && validGallery.isNotEmpty) {
                               return Column(
@@ -372,15 +711,20 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                       imageUrl: post.imageUrl!,
                                       title: post.title,
                                       category: post.category,
-                                      authorName: post.authorName,
+                                      authorName: post.displayAuthorName,
                                       department: post.department,
                                     ),
                                     child: LayoutBuilder(
                                       builder: (context, constraints) {
-                                        final mediaHeight = math.min(
-                                          constraints.maxWidth / (16 / 10),
-                                          220.0,
-                                        );
+                                        final mediaHeight = _isEvent
+                                            ? math.min(
+                                                constraints.maxWidth / 2.8,
+                                                165.0,
+                                              )
+                                            : math.min(
+                                                constraints.maxWidth / (16 / 10),
+                                                220.0,
+                                              );
                                         return SizedBox(
                                           width: double.infinity,
                                           height: mediaHeight,
@@ -585,6 +929,7 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -946,148 +1291,199 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
     );
   }
 
-  Widget _buildEventDetailsBox(PostModel post, Color categoryColor, [bool isDark = false]) {
+  Widget _buildEventDetailsBox(
+    PostModel post,
+    Color categoryColor, [
+    bool isDark = false,
+  ]) {
     final eventDate = post.eventDate;
     final maxSeats = post.maxParticipants;
     final count = post.currentRegistrations;
 
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0A0A0A) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Left Date Calendar Box
-          if (eventDate != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF18181B) : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.03),
-                    blurRadius: 4,
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _monthShort(eventDate),
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  Text(
-                    '${eventDate.day}',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-          ],
+    final dividerColor =
+        isDark ? const Color(0xFF27272A) : const Color(0xFFD8E0EC);
+    final surfaceColor =
+        isDark ? const Color(0xFF141417) : const Color(0xFFF3F6FA);
+    final borderColor =
+        isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0);
+    final primaryText = isDark ? Colors.white : const Color(0xFF0F172A);
+    final mutedText =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569);
 
-          // Venue, Timing & Seats Details (Perfectly aligned with consistent icons and spacing)
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    final fillRatio =
+        (maxSeats != null && maxSeats > 0) ? (count / maxSeats).clamp(0.0, 1.0) : 0.0;
+    final Color seatColor;
+    final String seatLabel;
+    if (post.isRegistrationFull) {
+      seatColor = Colors.redAccent;
+      seatLabel = 'Seats Full';
+    } else if (fillRatio >= 0.85) {
+      seatColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+      seatLabel = 'Few Left';
+    } else {
+      seatColor = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+      seatLabel = 'Seats Available';
+    }
+
+    Widget buildDivider() => Container(
+          width: 1,
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          color: dividerColor,
+        );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (eventDate != null) ...[
+              Expanded(
+                flex: 10,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      Icons.location_on_rounded,
-                      size: 14,
-                      color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
+                      Icons.calendar_today_rounded,
+                      size: 15,
+                      color: mutedText,
                     ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        post.venue ?? 'Campus Auditorium',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                        ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            formatCompactEventDate(eventDate),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: primaryText,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            formatCompactEventTime(eventDate),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: mutedText,
+                              height: 1.2,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                if (eventDate != null) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.access_time_filled_rounded,
-                        size: 14,
-                        color: isDark ? const Color(0xFF71717A) : const Color(0xFF64748B),
+              ),
+              buildDivider(),
+            ],
+            Expanded(
+              flex: 11,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.location_on_rounded,
+                    size: 16,
+                    color: isDark
+                        ? const Color(0xFF818CF8)
+                        : const Color(0xFF4F46E5),
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      post.venue ?? 'Campus Auditorium',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: primaryText,
+                        height: 1.2,
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _formatEventDate(eventDate),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
-                if (maxSeats != null) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.event_seat_rounded,
-                        size: 14,
-                        color: isDark ? const Color(0xFF71717A) : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '$count / $maxSeats Seats Available',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: post.isRegistrationFull
-                              ? Colors.redAccent
-                              : (isDark ? const Color(0xFF34D399) : const Color(0xFF059669)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
+              ),
             ),
-          ),
-        ],
+            if (maxSeats != null) ...[
+              buildDivider(),
+              Expanded(
+                flex: 10,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.people_outline_rounded,
+                      size: 16,
+                      color: mutedText,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$count / $maxSeats',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: seatColor,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            seatLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: seatColor,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: fillRatio,
+                              minHeight: 2.5,
+                              backgroundColor:
+                                  seatColor.withValues(alpha: 0.16),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                seatColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
-  }
-
-  String _monthShort(DateTime dt) {
-    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-    return months[dt.month - 1];
   }
 
   Widget _buildSmartActionBar(BuildContext context) {
@@ -1146,23 +1542,45 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
       );
     }
 
-    actions.add(
-      _SmartAction(
-        icon: Icons.ios_share_rounded,
-        activeIcon: Icons.ios_share_rounded,
-        active: true,
-        label: 'Share',
-        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-        onTap: () => _sharePostDynamic(context),
-      ),
-    );
+    if (!_isEvent) {
+      actions.add(
+        _SmartAction(
+          icon: Icons.ios_share_rounded,
+          activeIcon: Icons.ios_share_rounded,
+          active: true,
+          label: 'Share',
+          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+          onTap: () => _sharePostDynamic(context),
+        ),
+      );
+
+      return Row(
+        children: actions
+            .map((a) => Expanded(child: Center(child: a)))
+            .toList(),
+      );
+    }
 
     return Row(
       children: [
-        ...actions.map(
-          (a) => Padding(padding: const EdgeInsets.only(right: 4), child: a),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: actions
+                  .map(
+                    (a) => Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: a,
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
         ),
-        const Spacer(),
+        const SizedBox(width: 6),
         if (_isEvent) ...[
           if (widget.currentUserId != null &&
               widget.post.authorId == widget.currentUserId)
@@ -1228,47 +1646,21 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
     );
   }
 
-  void _handleRegisterPress(BuildContext context) {
+  Future<void> _handleRegisterPress(BuildContext context) async {
     final dataService = context.read<MockDataService>();
     final post = widget.post;
 
     if (widget.isRegistered) {
-      showDialog(
-        context: context,
-        builder: (dialogCtx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 24),
-              SizedBox(width: 8),
-              Text('Cancel Registration?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: const Text(
-            'You cannot register again once cancelled. Are you sure you want to cancel your registration?',
-            style: TextStyle(fontSize: 14, height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Keep Registration', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: () {
-                Navigator.of(dialogCtx).pop();
-                dataService.cancelRegistrationPermanently(post.id);
-                _showActionFeedback(context, 'Registration cancelled', Icons.cancel_outlined, Colors.redAccent);
-              },
-              child: const Text('Cancel It', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      );
+      final confirmed = await showCancelRegistrationDialog(context);
+      if (confirmed && context.mounted) {
+        dataService.cancelRegistrationPermanently(post.id);
+        _showActionFeedback(
+          context,
+          'Registration cancelled',
+          Icons.cancel_outlined,
+          const Color(0xFFE11D48),
+        );
+      }
     } else {
       if (dataService.currentUser.cancelledEventIds.contains(post.id)) {
         showDialog(
@@ -1636,8 +2028,8 @@ class _SmartActionState extends State<_SmartAction>
         widget.onTap?.call();
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Column(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Stack(
@@ -1648,7 +2040,7 @@ class _SmartActionState extends State<_SmartAction>
                   scale: _popCurve,
                   child: Icon(
                     active ? widget.activeIcon : widget.icon,
-                    size: 20,
+                    size: 19,
                     color: color,
                   ),
                 ),
@@ -1700,31 +2092,30 @@ class _SmartActionState extends State<_SmartAction>
                   ),
               ],
             ),
-            const SizedBox(height: 2),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
+            if (widget.label.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              Text(
+                widget.label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: color,
                 ),
-                if (widget.count != null && widget.count != '0') ...[
-                  const SizedBox(width: 3),
-                  Text(
-                    widget.count!,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: active ? widget.color : (isDark ? const Color(0xFFA1A1AA) : Colors.grey.shade600),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+              ),
+            ],
+            if (widget.count != null && widget.count != '0') ...[
+              SizedBox(width: widget.label.isNotEmpty ? 4 : 5),
+              Text(
+                widget.count!,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: active
+                      ? widget.color
+                      : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                ),
+              ),
+            ],
           ],
         ),
       ),
