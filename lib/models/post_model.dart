@@ -79,6 +79,7 @@ class PostModel {
   final int notifiedSaveMilestone;
   final List<String> congratulatedUserIds;
   final List<String> likedUserIds;
+  final List<String> savedUserIds;
   final List<String> viewedUserIds;
   
   // Optional Event/Workshop details
@@ -118,6 +119,7 @@ class PostModel {
     this.notifiedSaveMilestone = 0,
     this.congratulatedUserIds = const [],
     this.likedUserIds = const [],
+    this.savedUserIds = const [],
     this.viewedUserIds = const [],
     this.venue,
     this.eventDate,
@@ -161,6 +163,7 @@ class PostModel {
     int? notifiedSaveMilestone,
     List<String>? congratulatedUserIds,
     List<String>? likedUserIds,
+    List<String>? savedUserIds,
     List<String>? viewedUserIds,
     String? venue,
     DateTime? eventDate,
@@ -199,6 +202,7 @@ class PostModel {
       congratulatedUserIds:
           congratulatedUserIds ?? this.congratulatedUserIds,
       likedUserIds: likedUserIds ?? this.likedUserIds,
+      savedUserIds: savedUserIds ?? this.savedUserIds,
       viewedUserIds: viewedUserIds ?? this.viewedUserIds,
       venue: venue ?? this.venue,
       eventDate: eventDate ?? this.eventDate,

@@ -718,11 +718,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       backgroundColor: catColor.withValues(alpha: isDark ? 0.25 : 0.12),
                                       child: Icon(
                                         post != null
-                                            ? (post.isEvent
-                                                ? Icons.event
-                                                : post.category == PostCategory.announcement
-                                                    ? Icons.campaign
-                                                    : Icons.article_outlined)
+                                            ? _getPostNotificationIcon(post)
                                             : _getNotificationIcon(n),
                                         color: catColor,
                                         size: 22,
@@ -772,11 +768,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
                                                   Icon(
-                                                    post.isEvent
-                                                        ? Icons.event
-                                                        : post.category == PostCategory.announcement
-                                                            ? Icons.campaign
-                                                            : Icons.article_outlined,
+                                                    _getPostNotificationIcon(post),
                                                     size: 11,
                                                     color: post.isEvent
                                                         ? (isDark ? Colors.purple.shade200 : Colors.purple)
@@ -846,9 +838,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              isSelfLiveNotif
-                                                  ? n.title
-                                                  : (post != null ? post.title : n.title),
+                                              post != null
+                                                  ? _truncateWords(post.title)
+                                                  : n.title,
                                               style: TextStyle(
                                                 fontWeight: isUnread
                                                     ? FontWeight.w800
@@ -873,61 +865,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        isSelfLiveNotif
-                                            ? n.body
-                                            : (post != null && post.description.isNotEmpty
-                                                ? post.description
-                                                : n.body),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          height: 1.35,
-                                          color: isUnread
-                                              ? (isDark ? const Color(0xFFE4E4E7) : const Color(0xFF1E293B))
-                                              : (isDark ? const Color(0xFFA1A1AA) : const Color(0xFF64748B)),
-                                          fontWeight: isUnread
-                                              ? FontWeight.w500
-                                              : FontWeight.normal,
-                                        ),
-                                      ),
-
-                                      // Event Date & Venue snippet
-                                      if (post != null && post.isEvent && (post.eventDate != null || (post.venue != null && post.venue!.isNotEmpty))) ...[
-                                        const SizedBox(height: 5),
-                                        Row(
-                                          children: [
-                                            if (post.eventDate != null) ...[
-                                              Icon(Icons.calendar_month_rounded, size: 12, color: isDark ? Colors.purple.shade200 : Colors.purple),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                '${post.eventDate!.day}/${post.eventDate!.month}/${post.eventDate!.year}',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: isDark ? Colors.grey.shade300 : const Color(0xFF334155),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                            ],
-                                            if (post.venue != null && post.venue!.isNotEmpty) ...[
-                                              Icon(Icons.location_on_rounded, size: 12, color: isDark ? Colors.purple.shade200 : Colors.purple),
-                                              const SizedBox(width: 3),
-                                              Expanded(
-                                                child: Text(
-                                                  post.venue!,
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
+                                      if (post == null && n.body.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          n.body,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            height: 1.35,
+                                            color: isUnread
+                                                ? (isDark ? const Color(0xFFE4E4E7) : const Color(0xFF1E293B))
+                                                : (isDark ? const Color(0xFFA1A1AA) : const Color(0xFF64748B)),
+                                            fontWeight: isUnread
+                                                ? FontWeight.w500
+                                                : FontWeight.normal,
+                                          ),
                                         ),
                                       ],
 
@@ -1037,7 +990,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         height: 54,
                                         fit: BoxFit.cover,
                                         errorChild: Icon(
-                                          post?.isEvent == true ? Icons.event : Icons.image_outlined,
+                                          post != null
+                                              ? _getPostNotificationIcon(post)
+                                              : Icons.image_rounded,
                                           size: 22,
                                           color: isDark ? Colors.grey.shade600 : Colors.grey.shade400,
                                         ),
@@ -1069,6 +1024,35 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return const Color(0xFF0D9488); // Modern Teal
       case NotificationCategory.personal:
         return const Color(0xFFE11D48); // Modern Rose/Pink
+    }
+  }
+
+  String _truncateWords(String text, {int maxWords = 8}) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    final words = trimmed.split(RegExp(r'\s+'));
+    if (words.length <= maxWords) return trimmed;
+    return '${words.take(maxWords).join(' ')}...';
+  }
+
+  IconData _getPostNotificationIcon(PostModel post) {
+    switch (post.category) {
+      case PostCategory.workshop:
+        return Icons.handyman_rounded;
+      case PostCategory.event:
+        return Icons.event_available_rounded;
+      case PostCategory.gallery:
+        return Icons.photo_library_rounded;
+      case PostCategory.urgent:
+        return Icons.priority_high_rounded;
+      case PostCategory.announcement:
+        return Icons.campaign_rounded;
+      case PostCategory.academic:
+        return Icons.school_rounded;
+      case PostCategory.achievement:
+        return Icons.emoji_events_rounded;
+      case PostCategory.placement:
+        return Icons.work_rounded;
     }
   }
 

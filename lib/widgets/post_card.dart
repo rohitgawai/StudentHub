@@ -254,12 +254,19 @@ class _PostCardState extends State<PostCard> {
                           Navigator.of(dialogCtx).pop();
                         }
                         if (context.mounted) {
+                          final now = DateTime.now();
+                          final dateStr =
+                              '${now.day}/${now.month}/${now.year}';
+                          final rawTitle = widget.post.title.trim();
+                          final shortTitle = rawTitle.length > 36
+                              ? '${rawTitle.substring(0, 36).trim()}...'
+                              : (rawTitle.isEmpty ? 'Post' : rawTitle);
                           _showActionFeedback(
                             context,
                             ok
-                                ? 'Report submitted for admin review'
+                                ? 'Reported "$shortTitle" ($dateStr) for admin review'
                                 : 'Could not submit report. Try again.',
-                            ok ? Icons.check_circle_outline : Icons.error_outline,
+                            ok ? Icons.flag_rounded : Icons.error_outline,
                             ok ? const Color(0xFF059669) : const Color(0xFFE11D48),
                           );
                         }

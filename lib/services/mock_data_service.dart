@@ -263,6 +263,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             congratulateCount: math.max(_posts[idx].congratulateCount, seed.congratulateCount),
             viewCount: math.max(_posts[idx].viewCount, seed.viewCount),
             likedUserIds: _posts[idx].likedUserIds,
+            savedUserIds: _posts[idx].savedUserIds,
             congratulatedUserIds: _posts[idx].congratulatedUserIds,
             viewedUserIds: _posts[idx].viewedUserIds,
             registeredUserIds: _posts[idx].registeredUserIds,
@@ -395,6 +396,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   Future<void> syncNow() async {
@@ -1086,6 +1088,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   bool _isLoggedOut = false;
@@ -1643,6 +1646,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     await _persistProfile();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   UserModel? lastKnownUser;
@@ -2084,6 +2088,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                       ),
                     );
                     if (id.startsWith('warn_') || targetUserId.isNotEmpty) {
+                      if (id.startsWith('warn_')) {
+                        unawaited(_localStore.markOsWarnShown(id));
+                      }
                       unawaited(
                         PushService.instance.showOsNotification(
                           title: displayTitle,
@@ -2613,6 +2620,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       _invalidateDataCaches();
       notifyListeners();
       _scheduleLocalSave();
+      unawaited(flushLocalSave());
     }
     _recordReachability(true);
     return (success: true, changed: changed);
@@ -2632,8 +2640,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       var changed = false;
       final nowUtc = DateTime.now().toUtc();
       // For fresh installs or unrecorded clear timestamps, show broadcasts
-      // from the last 72 hours so students don't miss recent announcements.
-      final defaultCutoff = nowUtc.subtract(const Duration(hours: 72));
+      // from the last 14 days so students don't miss recent announcements
+      // across app updates.
+      final defaultCutoff = nowUtc.subtract(const Duration(days: 14));
+      final shownOsWarnIds = await _localStore.getShownOsWarnIds();
 
       for (final row in rows) {
         final id = row['id']?.toString();
@@ -2715,20 +2725,33 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           ),
         );
         if (id.startsWith('warn_') && branch.startsWith('USER:')) {
-          unawaited(
-            PushService.instance.showOsNotification(
-              title: displayTitle,
-              body: rawBody,
-              isUrgent: true,
-            ),
-          );
+          final isFreshWarning =
+              nowUtc.difference(createdAt).inMinutes <= 30;
+          if (isFreshWarning && !shownOsWarnIds.contains(id)) {
+            shownOsWarnIds.add(id);
+            unawaited(_localStore.markOsWarnShown(id));
+            unawaited(
+              PushService.instance.showOsNotification(
+                title: displayTitle,
+                body: rawBody,
+                isUrgent: true,
+              ),
+            );
+          } else if (!shownOsWarnIds.contains(id)) {
+            // Historical warning from an earlier session/before app update:
+            // record it so it never triggers an OS alert on future syncs.
+            shownOsWarnIds.add(id);
+            unawaited(_localStore.markOsWarnShown(id));
+          }
         }
         changed = true;
       }
       if (changed) {
+        _deduplicateNotifications();
         _invalidateDataCaches();
         notifyListeners();
         _scheduleLocalSave();
+        unawaited(flushLocalSave());
       }
       return changed;
     } catch (e) {
@@ -2870,11 +2893,23 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       toKeep.add(n);
     }
 
+    // Always keep notifications sorted newest-first so synced posts/events
+    // never get buried below older items.
+    toKeep.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
     if (toKeep.length != _notifications.length) {
       _notifications
         ..clear()
         ..addAll(toKeep);
       return true;
+    }
+    for (var i = 0; i < toKeep.length; i++) {
+      if (toKeep[i].id != _notifications[i].id) {
+        _notifications
+          ..clear()
+          ..addAll(toKeep);
+        return true;
+      }
     }
     return false;
   }
@@ -3658,6 +3693,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           .cast<String>(),
       likedUserIds: ((row['liked_user_ids'] as List?) ?? const []).cast<
           String>(),
+      savedUserIds: ((row['saved_user_ids'] as List?) ?? const []).cast<
+          String>(),
       viewedUserIds: ((row['viewed_user_ids'] as List?) ?? const []).cast<
           String>(),
       venue: row['venue'] as String?,
@@ -3763,6 +3800,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       'notified_save_milestone': p.notifiedSaveMilestone,
       'congratulated_user_ids': p.congratulatedUserIds,
       'liked_user_ids': p.likedUserIds,
+      'saved_user_ids': p.savedUserIds,
       'viewed_user_ids': p.viewedUserIds,
       'venue': p.venue,
       'event_date': p.eventDate?.toIso8601String(),
@@ -4174,6 +4212,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   /// Returns true when [dept] targets all departments rather than a specific one.
@@ -4378,6 +4417,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   void _notifyPostMilestone(
@@ -4471,41 +4511,51 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  final Map<String, int> _likeToggleSeq = {};
+  final Map<String, int> _saveToggleSeq = {};
+
   void toggleSavePost(String postId) {
-    List<String> updatedSaved = List.from(currentUser.savedPostIds);
-    int postIndex = _posts.indexWhere((p) => p.id == postId);
+    final updatedSaved = List<String>.from(currentUser.savedPostIds);
+    final postIndex = _posts.indexWhere((p) => p.id == postId);
+    final post = postIndex != -1 ? _posts[postIndex] : null;
+    final postSaved = List<String>.from(post?.savedUserIds ?? const []);
+    final wasSaved =
+        updatedSaved.contains(postId) || postSaved.contains(currentUser.id);
+    final shouldSave = !wasSaved;
     int? crossedSaveMilestone;
 
-    if (updatedSaved.contains(postId)) {
+    if (wasSaved) {
       updatedSaved.remove(postId);
-      if (postIndex != -1) {
-        final currentCount = _posts[postIndex].saveCount;
-        _posts[postIndex] = _posts[postIndex].copyWith(
-          saveCount: (currentCount > 0 ? currentCount - 1 : 0),
+      postSaved.remove(currentUser.id);
+      if (post != null) {
+        _posts[postIndex] = post.copyWith(
+          savedUserIds: postSaved,
+          saveCount: (post.saveCount > 0 ? post.saveCount - 1 : 0),
         );
       }
     } else {
-      updatedSaved.add(postId);
-      if (postIndex != -1) {
-        final targetPost = _posts[postIndex];
-        final newSaveCount = targetPost.saveCount + 1;
-        crossedSaveMilestone = !_isOwnPost(targetPost)
+      if (!updatedSaved.contains(postId)) updatedSaved.add(postId);
+      if (!postSaved.contains(currentUser.id)) postSaved.add(currentUser.id);
+      if (post != null) {
+        final newSaveCount = post.saveCount + 1;
+        crossedSaveMilestone = !_isOwnPost(post)
             ? crossedEngagementMilestone(
                 newSaveCount,
-                targetPost.notifiedSaveMilestone,
+                post.notifiedSaveMilestone,
               )
             : null;
-        _posts[postIndex] = targetPost.copyWith(
+        _posts[postIndex] = post.copyWith(
+          savedUserIds: postSaved,
           saveCount: newSaveCount,
           notifiedSaveMilestone:
-              crossedSaveMilestone ?? targetPost.notifiedSaveMilestone,
+              crossedSaveMilestone ?? post.notifiedSaveMilestone,
         );
       }
     }
 
     currentUser = currentUser.copyWith(savedPostIds: updatedSaved);
     if (postIndex != -1) {
-      _persistPost(_posts[postIndex]);
+      unawaited(_syncPostSave(postId, shouldSave));
       if (crossedSaveMilestone != null) {
         _notifyPostMilestone(
           _posts[postIndex],
@@ -4517,6 +4567,44 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
+  }
+
+  Future<void> _syncPostSave(String postId, bool shouldSave) async {
+    final client = _client;
+    if (client == null || currentUser.id.isEmpty) return;
+    final seq = (_saveToggleSeq[postId] ?? 0) + 1;
+    _saveToggleSeq[postId] = seq;
+    try {
+      final res = await client.rpc(
+        'toggle_post_save',
+        params: {
+          'p_post_id': postId,
+          'p_user_id': currentUser.id,
+          'p_saved': shouldSave,
+        },
+      );
+      if (_saveToggleSeq[postId] != seq) return;
+      final row = res is List && res.isNotEmpty
+          ? res.first as Map<String, dynamic>
+          : (res is Map<String, dynamic> ? res : null);
+      if (row == null) return;
+      final idx = _posts.indexWhere((p) => p.id == postId);
+      if (idx == -1) return;
+      final serverCount = row['save_count'] as int? ?? _posts[idx].saveCount;
+      final serverIds = ((row['saved_user_ids'] as List?) ?? const [])
+          .whereType<String>()
+          .toList();
+      _posts[idx] = _posts[idx].copyWith(
+        saveCount: serverCount,
+        savedUserIds: serverIds,
+      );
+      _invalidateDataCaches();
+      notifyListeners();
+      _scheduleLocalSave();
+    } catch (e) {
+      debugPrint('StudentHub: _syncPostSave failed: $e');
+    }
   }
 
   void toggleCongratulate(String postId) {
@@ -4578,6 +4666,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   void toggleLikePost(String postId) {
@@ -4626,7 +4715,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           crossedLikeMilestone ?? post.notifiedLikeMilestone,
     );
     currentUser = currentUser.copyWith(likedPostIds: userLiked);
-    _persistPost(_posts[index]);
+    unawaited(_syncPostLike(postId, !wasLiked));
     if (crossedLikeMilestone != null) {
       _notifyPostMilestone(
         _posts[index],
@@ -4637,6 +4726,44 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
+  }
+
+  Future<void> _syncPostLike(String postId, bool shouldLike) async {
+    final client = _client;
+    if (client == null || currentUser.id.isEmpty) return;
+    final seq = (_likeToggleSeq[postId] ?? 0) + 1;
+    _likeToggleSeq[postId] = seq;
+    try {
+      final res = await client.rpc(
+        'toggle_post_like',
+        params: {
+          'p_post_id': postId,
+          'p_user_id': currentUser.id,
+          'p_liked': shouldLike,
+        },
+      );
+      if (_likeToggleSeq[postId] != seq) return;
+      final row = res is List && res.isNotEmpty
+          ? res.first as Map<String, dynamic>
+          : (res is Map<String, dynamic> ? res : null);
+      if (row == null) return;
+      final idx = _posts.indexWhere((p) => p.id == postId);
+      if (idx == -1) return;
+      final serverCount = row['like_count'] as int? ?? _posts[idx].likeCount;
+      final serverIds = ((row['liked_user_ids'] as List?) ?? const [])
+          .whereType<String>()
+          .toList();
+      _posts[idx] = _posts[idx].copyWith(
+        likeCount: serverCount,
+        likedUserIds: serverIds,
+      );
+      _invalidateDataCaches();
+      notifyListeners();
+      _scheduleLocalSave();
+    } catch (e) {
+      debugPrint('StudentHub: _syncPostLike failed: $e');
+    }
   }
 
   // --- Profile Likes (Creator Appreciations) ---
@@ -4901,6 +5028,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   /// Cancels registration permanently for an event and blocks future re-registration.
@@ -4927,6 +5055,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   /// Whether the event/workshop still accepts registrations: not past the
@@ -5119,6 +5248,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   /// All submissions for a post, newest first, deduplicated by user ID. For events,
@@ -5253,6 +5383,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   /// Best-effort mirror of a form submission row to the backend. Offline or
@@ -5329,7 +5460,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             : isGallery
                 ? '📸 New gallery posted'
                 : '📢 New announcement posted',
-        body: newPost.title,
+        body: _truncateWords(newPost.title),
         skipSenderDevice: true,
       );
       // Note: Publisher's live confirmation is added only to the in-app
@@ -5337,44 +5468,34 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       // never dispatched as an OTA/push notification to the publisher.
     }
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
-/// Builds the in-app bell notification for a post. Used for posts this
+  String _truncateWords(String text, {int maxWords = 8}) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    final words = trimmed.split(RegExp(r'\s+'));
+    if (words.length <= maxWords) return trimmed;
+    return '${words.take(maxWords).join(' ')}...';
+  }
+
+  /// Builds the in-app bell notification for a post. Used for posts this
   /// device published (publishedByMe) and for posts synced from other devices.
   NotificationModel _postNotification(
     PostModel post, {
     bool publishedByMe = false,
   }) {
-    final isWorkshop = post.category == PostCategory.workshop;
     final isEvent = post.isEvent;
-    final isGallery = post.category == PostCategory.gallery;
     final category = isEvent
         ? NotificationCategory.events
         : post.category == PostCategory.urgent
             ? NotificationCategory.academic
             : NotificationCategory.general;
-    final authorPrefix = post.authorName.isNotEmpty ? '${post.authorName}: ' : '';
-    final liveTitle = isWorkshop
-        ? '🛠️ Your workshop is live!'
-        : isEvent
-            ? '🎉 Your event is live!'
-            : isGallery
-                ? '📸 Your gallery is live!'
-                : '📢 Your post is live!';
+    final shortTitle = _truncateWords(post.title);
     return NotificationModel(
       id: 'notif_${DateTime.now().microsecondsSinceEpoch}_${post.id}',
-      title: publishedByMe
-          ? liveTitle
-          : (isEvent
-              ? '🎉 $authorPrefix${post.title}'
-              : '📢 $authorPrefix${post.title}'),
-      body: publishedByMe
-          ? '"${post.title}" is now live on the campus feed.'
-          : (post.description.isNotEmpty
-              ? post.description
-              : (isEvent
-                  ? 'Event scheduled for ${post.eventDate ?? "upcoming"}'
-                  : 'Tap to view full post details.')),
+      title: shortTitle,
+      body: '',
       category: category,
       timestamp: post.timestamp,
       relatedPostId: post.id,
@@ -5399,6 +5520,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     _persistPost(updated);
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   void updatePost(PostModel updatedPost) {
@@ -5604,6 +5726,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   Future<void> updateUserProfile({
@@ -5835,6 +5958,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   void deleteNotification(String notifId) {
@@ -5936,6 +6060,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    unawaited(flushLocalSave());
   }
 
   String _formatDate(DateTime dt) {

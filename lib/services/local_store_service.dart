@@ -22,6 +22,7 @@ class LocalStoreService {
   static const String _snapshotKey = 'studenthub.local_state.v1';
   static const String _splashKey = 'studenthub.has_seen_splash.v1';
   static const String _deviceIdKey = 'studenthub.device_id.v1';
+  static const String _shownOsWarnIdsKey = 'studenthub.shown_os_warn_ids.v1';
   static const String localPrefix = 'local://';
 
   Directory? _cachedDir;
@@ -235,6 +236,36 @@ class LocalStoreService {
       if (await file.exists()) await file.delete();
     } catch (_) {
       // Best-effort cleanup.
+    }
+  }
+
+  /// Returns IDs of moderation warning broadcasts that already triggered an
+  /// OS-level notification on this device so they never re-fire on updates.
+  Future<Set<String>> getShownOsWarnIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (prefs.getStringList(_shownOsWarnIdsKey) ?? const []).toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  /// Marks [warnId] as already shown as an OS notification on this device.
+  Future<void> markOsWarnShown(String warnId) async {
+    if (warnId.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_shownOsWarnIdsKey) ?? <String>[];
+      if (!list.contains(warnId)) {
+        list.add(warnId);
+        // Keep bounded to the most recent 100 warning IDs.
+        if (list.length > 100) {
+          list.removeRange(0, list.length - 100);
+        }
+        await prefs.setStringList(_shownOsWarnIdsKey, list);
+      }
+    } catch (_) {
+      // Best-effort.
     }
   }
 }
