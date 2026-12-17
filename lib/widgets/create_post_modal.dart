@@ -23,6 +23,7 @@ class _CreatePostModalState extends State<CreatePostModal> {
   late String department;
   String? targetYear;
   String? selectedImageUrl;
+  String? selectedOriginalImageUrl;
   bool isUrgent = false;
   bool _isPublishing = false;
 
@@ -73,6 +74,7 @@ class _CreatePostModalState extends State<CreatePostModal> {
       authorAvatarUrl: dataService.currentUser.avatarUrl,
       timestamp: DateTime.now(),
       imageUrl: selectedImageUrl,
+      originalImageUrl: selectedOriginalImageUrl,
       isUrgent: isUrgent,
       attachments: attachedPdfs,
       links: links,
@@ -288,6 +290,9 @@ class _CreatePostModalState extends State<CreatePostModal> {
               bannerAspectRatio: 16 / 10,
               onImageSelected: (url) {
                 setState(() => selectedImageUrl = url);
+              },
+              onOriginalImageSelected: (url) {
+                setState(() => selectedOriginalImageUrl = url);
               },
               onPdfsChanged: (attachments) {
                 setState(() => attachedPdfs = attachments);

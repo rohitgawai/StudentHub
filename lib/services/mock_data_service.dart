@@ -854,10 +854,20 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       'cover',
       _extFromDataUri(p.imageUrl),
     );
+    final localOriginalImage = await _localStore.persistDataUri(
+      p.originalImageUrl,
+      p.id,
+      'orig',
+      _extFromDataUri(p.originalImageUrl),
+    );
     var changed = false;
     if (localImage != p.imageUrl) {
       changed = true;
       row['image_url'] = localImage;
+    }
+    if (localOriginalImage != p.originalImageUrl) {
+      changed = true;
+      row['original_image_url'] = localOriginalImage;
     }
     final attachments = <Map<String, dynamic>>[];
     final localAttachments = <PostAttachment>[];
@@ -912,6 +922,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       if (idx != -1) {
         _posts[idx] = _posts[idx].copyWith(
           imageUrl: localImage,
+          originalImageUrl: localOriginalImage,
           imageUrls: localGallery,
           attachments: localAttachments,
         );
@@ -3626,6 +3637,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       imageUrl: (row['image_url'] is String && (row['image_url'] as String).trim().isNotEmpty)
           ? (row['image_url'] as String).trim()
           : null,
+      originalImageUrl: (row['original_image_url'] is String &&
+              (row['original_image_url'] as String).trim().isNotEmpty)
+          ? (row['original_image_url'] as String).trim()
+          : null,
       imageUrls: ((row['image_urls'] as List?) ?? const []).cast<String>(),
       attachments: attachments,
       links: links,
@@ -3736,6 +3751,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       'author_id': p.authorId,
       'author_avatar_url': cleanUrl(p.authorAvatarUrl) ?? '',
       'image_url': cleanUrl(p.imageUrl),
+      'original_image_url': cleanUrl(p.originalImageUrl),
       'image_urls': cleanGallery,
       'is_urgent': p.isUrgent,
       'is_pinned': p.isPinned,
@@ -3799,22 +3815,35 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       final attachmentFuture = Future.wait(
         post.attachments.map(_uploadAttachmentIfNeeded),
       );
-      final coverFuture = _uploadPostImageIfNeeded(post);
+      final coverFuture = _uploadSinglePostImage(
+        client,
+        post.id,
+        post.imageUrl,
+        'cover',
+      );
+      final originalFuture = _uploadSinglePostImage(
+        client,
+        post.id,
+        post.originalImageUrl,
+        'original',
+      );
       final galleryFuture = _uploadGalleryImagesIfNeeded(post);
       final avatarFuture = _uploadAuthorAvatarIfNeeded(post.authorAvatarUrl, post.authorId);
       final results = await Future.wait<Object?>(
-        [attachmentFuture, coverFuture, galleryFuture, avatarFuture],
+        [attachmentFuture, coverFuture, originalFuture, galleryFuture, avatarFuture],
       );
       final attachments = List<PostAttachment>.from(
         results[0] as List<PostAttachment>,
       );
-      final resolvedCover = results[1] as PostModel;
-      final resolvedGallery = results[2] as PostModel;
-      final resolvedAvatar = results[3] as String?;
+      final resolvedCover = results[1] as String?;
+      final resolvedOriginal = results[2] as String?;
+      final resolvedGallery = results[3] as PostModel;
+      final resolvedAvatar = results[4] as String?;
       for (var i = 0; i < attachments.length; i++) {
         if (attachments[i].url != post.attachments[i].url) changed = true;
       }
-      if (resolvedCover.imageUrl != post.imageUrl) changed = true;
+      if (resolvedCover != post.imageUrl) changed = true;
+      if (resolvedOriginal != post.originalImageUrl) changed = true;
       if (resolvedGallery.imageUrls != post.imageUrls) changed = true;
       if (resolvedAvatar != null && resolvedAvatar != post.authorAvatarUrl) {
         changed = true;
@@ -3822,7 +3851,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       if (changed) {
         stored = post.copyWith(
           attachments: attachments,
-          imageUrl: resolvedCover.imageUrl,
+          imageUrl: resolvedCover,
+          originalImageUrl: resolvedOriginal,
           imageUrls: resolvedGallery.imageUrls,
           authorAvatarUrl: resolvedAvatar ?? post.authorAvatarUrl,
         );
@@ -3832,10 +3862,18 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         await client.from('posts').upsert(row, onConflict: 'id');
       } on PostgrestException catch (e) {
         final msg = e.message.toLowerCase();
-        if (msg.contains('view_count') || msg.contains('viewed_user_ids')) {
-          final fallbackRow = Map<String, dynamic>.from(row)
-            ..remove('view_count')
-            ..remove('viewed_user_ids');
+        if (msg.contains('view_count') ||
+            msg.contains('viewed_user_ids') ||
+            msg.contains('original_image_url')) {
+          final fallbackRow = Map<String, dynamic>.from(row);
+          if (msg.contains('view_count') || msg.contains('viewed_user_ids')) {
+            fallbackRow
+              ..remove('view_count')
+              ..remove('viewed_user_ids');
+          }
+          if (msg.contains('original_image_url')) {
+            fallbackRow.remove('original_image_url');
+          }
           await client.from('posts').upsert(fallbackRow, onConflict: 'id');
         } else {
           rethrow;
@@ -3867,14 +3905,16 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     }
   }
-  /// left untouched. Transient upload failures are retried; a persistent
-  /// failure keeps the in-memory source untouched (the row write sanitizes it,
-  /// and [_scheduleRepersist] backfills it once the network recovers).
-  Future<PostModel> _uploadPostImageIfNeeded(PostModel post) async {
-    final client = _client;
-    final url = post.imageUrl;
-    if (client == null || url == null || url.isEmpty) return post;
-    if (!url.startsWith('data:') && !_localStore.isLocalRef(url)) return post;
+  /// Uploads a single post image ([url], data URI or local ref) to Supabase
+  /// Storage under `posts/<postId>_<suffix>.<ext>` and returns the public URL.
+  Future<String?> _uploadSinglePostImage(
+    SupabaseClient client,
+    String postId,
+    String? url,
+    String suffix,
+  ) async {
+    if (url == null || url.isEmpty) return url;
+    if (!url.startsWith('data:') && !_localStore.isLocalRef(url)) return url;
 
     try {
       final bytes = url.startsWith('data:')
@@ -3883,17 +3923,17 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
               url.substring(url.indexOf(',') + 1),
             )
           : await _localStore.readLocalBlob(url);
-      if (bytes == null || bytes.isEmpty) return post;
+      if (bytes == null || bytes.isEmpty) return url;
 
       final ext = _extFromDataUri(url);
-      final path = 'posts/${post.id}_cover.$ext';
+      final path = 'posts/${postId}_$suffix.$ext';
       if (!await _uploadBinaryWithRetry(
         client,
         path,
         bytes,
         ext == 'png' ? 'image/png' : 'image/jpeg',
       )) {
-        return post.copyWith(imageUrl: null);
+        return null;
       }
 
       // Cache-busting query: re-uploading an edited cover keeps the same
@@ -3903,9 +3943,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       final stamped = '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
       clearCachedImage(url);
       clearCachedImage(publicUrl);
-      return post.copyWith(imageUrl: stamped);
+      return stamped;
     } catch (_) {
-      return post.copyWith(imageUrl: null);
+      return null;
     }
   }
 
@@ -4059,12 +4099,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   /// URIs or `local://` refs) after an upload attempt — i.e. the row needs a
   /// backfill upload later.
   bool _hasDeviceOnlySources(PostModel p) {
-    final imageUrl = p.imageUrl;
-    if (imageUrl != null &&
-        imageUrl.isNotEmpty &&
-        (imageUrl.startsWith('data:') ||
-            _localStore.isLocalRef(imageUrl))) {
-      return true;
+    for (final src in [p.imageUrl, p.originalImageUrl]) {
+      if (src != null &&
+          src.isNotEmpty &&
+          (src.startsWith('data:') || _localStore.isLocalRef(src))) {
+        return true;
+      }
     }
     for (final u in p.imageUrls) {
       if (u.startsWith('data:') || _localStore.isLocalRef(u)) return true;
@@ -4087,8 +4127,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       return true;
     }
 
-    final cover = p.imageUrl;
-    if (cover != null && cover.isNotEmpty && usable(cover)) return true;
+    for (final src in [p.imageUrl, p.originalImageUrl]) {
+      if (src != null && src.isNotEmpty && usable(src)) return true;
+    }
     for (final u in p.imageUrls) {
       if (usable(u)) return true;
     }
@@ -5427,6 +5468,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _serverKnownIds.add(postId);
     _deviceOnlyPostIds.remove(postId);
     _localStore.deleteLocalBlob(removed.imageUrl);
+    _localStore.deleteLocalBlob(removed.originalImageUrl);
     for (final img in removed.imageUrls) {
       _localStore.deleteLocalBlob(img);
     }

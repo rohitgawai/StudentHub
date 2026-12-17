@@ -22,6 +22,7 @@ class _CreateEventModalState extends State<CreateEventModal> {
   final maxSeatsController = TextEditingController(text: '100');
   String? targetYear;
   String? selectedImageUrl;
+  String? selectedOriginalImageUrl;
   PostCategory eventKind = PostCategory.event;
   bool _isPublishing = false;
 
@@ -105,6 +106,7 @@ class _CreateEventModalState extends State<CreateEventModal> {
       authorAvatarUrl: dataService.currentUser.avatarUrl,
       timestamp: DateTime.now(),
       imageUrl: selectedImageUrl,
+      originalImageUrl: selectedOriginalImageUrl,
       venue: venueController.text.trim(),
       eventDate: eventDate,
       registrationDeadline: regDeadline,
@@ -422,6 +424,9 @@ class _CreateEventModalState extends State<CreateEventModal> {
               bannerAspectRatio: 2.8,
               onImageSelected: (url) {
                 setState(() => selectedImageUrl = url);
+              },
+              onOriginalImageSelected: (url) {
+                setState(() => selectedOriginalImageUrl = url);
               },
               onPdfsChanged: (attachments) {
                 setState(() => attachedPdfs = attachments);

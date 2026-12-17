@@ -184,6 +184,7 @@ class AttachmentsCardHeader extends StatelessWidget {
 class AttachmentsSectionCard extends StatefulWidget {
   final String? initialImageUrl;
   final ValueChanged<String?> onImageSelected;
+  final ValueChanged<String?>? onOriginalImageSelected;
   final ValueChanged<List<PostAttachment>> onPdfsChanged;
   final bool showLinkForm;
   final Color linkFormAccent;
@@ -200,6 +201,7 @@ class AttachmentsSectionCard extends StatefulWidget {
     super.key,
     this.initialImageUrl,
     required this.onImageSelected,
+    this.onOriginalImageSelected,
     required this.onPdfsChanged,
     this.showLinkForm = false,
     this.linkFormAccent = const Color(0xFF7C3AED),
@@ -216,6 +218,7 @@ class AttachmentsSectionCard extends StatefulWidget {
 class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
   String? _selectedImageUrl;
   String? _selectedImageName;
+  String? _originalImageUrl;
   Uint8List? _originalImageBytes;
   String? _originalImageName;
   String? _selectedPdfTitle;
@@ -248,12 +251,15 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
             aspectRatio: bannerRatio,
           );
           if (result == null || !mounted) return;
+          final originalUri = _encodeDataUri(bytes, picked.name);
           setState(() {
             _originalImageBytes = bytes;
             _originalImageName = picked.name;
+            _originalImageUrl = originalUri;
             _selectedImageUrl = result.dataUri;
             _selectedImageName = result.fileName;
           });
+          widget.onOriginalImageSelected?.call(_originalImageUrl);
           widget.onImageSelected(_selectedImageUrl);
           return;
         }
@@ -262,9 +268,11 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
       setState(() {
         _originalImageBytes = picked.bytes;
         _originalImageName = picked.name;
+        _originalImageUrl = picked.source;
         _selectedImageUrl = picked.source;
         _selectedImageName = picked.name;
       });
+      widget.onOriginalImageSelected?.call(_originalImageUrl);
       widget.onImageSelected(_selectedImageUrl);
     } catch (_) {
       if (!mounted) return;
@@ -275,6 +283,12 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
         ),
       );
     }
+  }
+
+  String _encodeDataUri(Uint8List bytes, String fileName) {
+    final lower = fileName.toLowerCase();
+    final mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    return 'data:$mime;base64,${base64Encode(bytes)}';
   }
 
   Future<Uint8List?> _resolvePickedBytes(PickedDeviceFile picked) async {
@@ -320,9 +334,11 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
     setState(() {
       _selectedImageUrl = null;
       _selectedImageName = null;
+      _originalImageUrl = null;
       _originalImageBytes = null;
       _originalImageName = null;
     });
+    widget.onOriginalImageSelected?.call(null);
     widget.onImageSelected(null);
   }
 
@@ -431,7 +447,7 @@ class _AttachmentsSectionCardState extends State<AttachmentsSectionCard> {
                   GestureDetector(
                     onTap: () => showPostImageZoomModal(
                       context,
-                      imageUrl: _selectedImageUrl!,
+                      imageUrl: _originalImageUrl ?? _selectedImageUrl!,
                       title: _selectedImageName ?? 'Attached Photo',
                     ),
                     child: widget.bannerAspectRatio != null

@@ -66,6 +66,7 @@ class PostModel {
   final String? authorAvatarUrl;
   final DateTime timestamp;
   final String? imageUrl;
+  final String? originalImageUrl;
   final List<String> imageUrls; // gallery posts: 3-6 images
   final List<PostAttachment> attachments;
   final bool isUrgent;
@@ -104,6 +105,7 @@ class PostModel {
     this.authorAvatarUrl,
     required this.timestamp,
     this.imageUrl,
+    this.originalImageUrl,
     this.imageUrls = const [],
     this.attachments = const [],
     this.isUrgent = false,
@@ -146,6 +148,7 @@ class PostModel {
     String? authorAvatarUrl,
     DateTime? timestamp,
     String? imageUrl,
+    String? originalImageUrl,
     List<String>? imageUrls,
     List<PostAttachment>? attachments,
     bool? isUrgent,
@@ -180,6 +183,7 @@ class PostModel {
       authorAvatarUrl: authorAvatarUrl ?? this.authorAvatarUrl,
       timestamp: timestamp ?? this.timestamp,
       imageUrl: imageUrl ?? this.imageUrl,
+      originalImageUrl: originalImageUrl ?? this.originalImageUrl,
       imageUrls: imageUrls ?? this.imageUrls,
       attachments: attachments ?? this.attachments,
       isUrgent: isUrgent ?? this.isUrgent,

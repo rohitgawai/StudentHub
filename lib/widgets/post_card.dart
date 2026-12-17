@@ -706,14 +706,23 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                 children: [
                                   const SizedBox(height: 10),
                                   GestureDetector(
-                                    onTap: () => showPostImageZoomModal(
-                                      context,
-                                      imageUrl: post.imageUrl!,
-                                      title: post.title,
-                                      category: post.category,
-                                      authorName: post.displayAuthorName,
-                                      department: post.department,
-                                    ),
+                                    onTap: () {
+                                      final fullImage =
+                                          (post.originalImageUrl != null &&
+                                                  post.originalImageUrl!
+                                                      .trim()
+                                                      .isNotEmpty)
+                                              ? post.originalImageUrl!
+                                              : post.imageUrl!;
+                                      showPostImageZoomModal(
+                                        context,
+                                        imageUrl: fullImage,
+                                        title: post.title,
+                                        category: post.category,
+                                        authorName: post.displayAuthorName,
+                                        department: post.department,
+                                      );
+                                    },
                                     child: LayoutBuilder(
                                       builder: (context, constraints) {
                                         final mediaHeight = _isEvent

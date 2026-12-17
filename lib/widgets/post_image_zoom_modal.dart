@@ -284,9 +284,9 @@ class _PostImageZoomModalState extends State<PostImageZoomModal>
     final screenSize = mediaQuery.size;
     final padding = mediaQuery.padding;
 
-    // Dedicated framed sizing: looks like the post image on mobile/tablet/desktop
-    final maxCardWidth = (screenSize.width - 32).clamp(280.0, 540.0);
-    final maxCardHeight = screenSize.height * 0.68;
+    // Dedicated framed sizing: roomy enough to show full uncropped posters & flyers cleanly
+    final maxCardWidth = (screenSize.width - 24).clamp(280.0, 560.0);
+    final maxCardHeight = screenSize.height * 0.78;
 
     final dragFraction = (_dragDy.abs() / (screenSize.height * 0.5)).clamp(0.0, 1.0);
     final backdropOpacity = (1.0 - dragFraction).clamp(0.0, 1.0);
