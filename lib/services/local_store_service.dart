@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +23,7 @@ class LocalStoreService {
   static const String _snapshotKey = 'studenthub.local_state.v1';
   static const String _splashKey = 'studenthub.has_seen_splash.v1';
   static const String _deviceIdKey = 'studenthub.device_id.v1';
+  static const MethodChannel _deviceIdChannel = MethodChannel('student_hub/device_id');
   static const String _shownOsWarnIdsKey = 'studenthub.shown_os_warn_ids.v1';
   static const String localPrefix = 'local://';
 
@@ -79,20 +81,45 @@ class LocalStoreService {
     }
   }
 
-  /// Stable random ID for this install. The push pipeline uses it to tell the
-  /// uploader's device apart from every other device, even when several
-  /// installs share the same demo user account.
+  /// Stable ID for this device. On Android, uses `ANDROID_ID` so the same
+  /// device keeps its identity across app uninstall and reinstall.
   Future<String> getDeviceId() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       var id = prefs.getString(_deviceIdKey);
-      if (id == null || id.isEmpty) {
-        id = _generateDeviceId();
-        await prefs.setString(_deviceIdKey, id);
+      if (id != null && id.isNotEmpty) {
+        // Upgrade random dev_ id to hardware-stable android_ id if available
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && !id.startsWith('android_')) {
+          final androidId = await _readAndroidId();
+          if (androidId.isNotEmpty) {
+            id = 'android_$androidId';
+            await prefs.setString(_deviceIdKey, id);
+          }
+        }
+        return id;
       }
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final androidId = await _readAndroidId();
+        if (androidId.isNotEmpty) {
+          id = 'android_$androidId';
+          await prefs.setString(_deviceIdKey, id);
+          return id;
+        }
+      }
+      id = _generateDeviceId();
+      await prefs.setString(_deviceIdKey, id);
       return id;
     } catch (_) {
       return _generateDeviceId();
+    }
+  }
+
+  Future<String> _readAndroidId() async {
+    try {
+      final res = await _deviceIdChannel.invokeMethod<String>('getAndroidId');
+      return (res ?? '').trim();
+    } catch (_) {
+      return '';
     }
   }
 

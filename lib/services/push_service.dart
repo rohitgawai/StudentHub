@@ -76,7 +76,10 @@ class PushService {
       return;
     }
 
-    if (type == 'announcement' || (postId != null && postId.startsWith('announcement_'))) {
+    if (type == 'announcement' ||
+        type == 'moderation_warning' ||
+        (postId != null &&
+            (postId.startsWith('announcement_') || postId.startsWith('warn_')))) {
       openNotifications.value = true;
       _maybeSyncAfterPush(message.data, title: title, body: body);
       return;
@@ -149,7 +152,7 @@ class PushService {
           if (payload.startsWith('ban_') || payload.startsWith('role_removal_')) {
             return;
           }
-          if (payload.startsWith('announcement_')) {
+          if (payload.startsWith('announcement_') || payload.startsWith('warn_')) {
             openNotifications.value = true;
             return;
           }
@@ -266,7 +269,10 @@ class PushService {
         channelName = 'Likes & Appreciations';
         channelDesc = 'Social interactions from students and faculty';
         notifColor = const Color(0xFFE11D48);
-      } else if (type.contains('ban') || type.contains('role') || type.contains('security')) {
+      } else if (type.contains('ban') ||
+          type.contains('role') ||
+          type.contains('security') ||
+          type == 'login_alert') {
         channelId = 'account_security';
         channelName = 'Account & Role Alerts';
         channelDesc = 'Security alerts and official role status updates';
@@ -309,13 +315,22 @@ class PushService {
           ? ((postId != null && postId.isNotEmpty) ? postId : 'announcement_update_latest')
           : postId;
 
+      final notificationId = (postId != null && postId.isNotEmpty)
+          ? (postId.hashCode & 0x7fffffff)
+          : DateTime.now().microsecondsSinceEpoch.remainder(1 << 31);
+
       await _localNotifications.show(
-        id: DateTime.now().microsecondsSinceEpoch.remainder(1 << 31),
+        id: notificationId,
         title: title,
         body: body ?? '',
         notificationDetails: details,
         payload: notifPayload,
       );
+    }
+
+    if (type == 'login_alert') {
+      unawaited(_dataService?.handleRemoteDeviceKick(data['device_id']?.toString()));
+      return;
     }
 
     // The push proves a new backend row exists; refresh immediately so the

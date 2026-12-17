@@ -139,6 +139,7 @@ class _LabeledDropdownBox extends StatelessWidget {
                 value: items.contains(value) ? value : items.first,
                 isExpanded: true,
                 isDense: true,
+                itemHeight: null,
                 icon: Icon(
                   Icons.keyboard_arrow_down_rounded,
                   size: 20,
@@ -175,14 +176,18 @@ class _LabeledDropdownBox extends StatelessWidget {
                   final isSelected = item == value;
                   return DropdownMenuItem<String>(
                     value: item,
-                    child: Text(
-                      item,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected
-                            ? iconColor
-                            : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        item,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.25,
+                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                          color: isSelected
+                              ? iconColor
+                              : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                        ),
                       ),
                     ),
                   );

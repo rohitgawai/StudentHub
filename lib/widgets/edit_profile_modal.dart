@@ -106,7 +106,9 @@ class _EditProfileModalState extends State<EditProfileModal> {
 
                 // Department Custom Dropdown
                 CustomDropdownField<String>(
-                  value: selectedDepartment,
+                  value: cfg.departments.contains(selectedDepartment)
+                      ? selectedDepartment
+                      : cfg.departments.first,
                   labelText: 'Department',
                   prefixIcon: Icons.school_outlined,
                   items: cfg.departments,

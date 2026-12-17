@@ -32,11 +32,18 @@ function corsError(message: string, status = 400): Response {
 }
 
 const BRANCH_MAP: Record<string, string> = {
-  CSE: 'Computer Science & Engineering',
-  IT: 'Information Technology',
-  ECE: 'Electronics & Communication',
-  MECH: 'Mechanical Engineering',
+  AGRI: 'Agricultural Engineering',
+  AIDS: 'Artificial Intelligence and Data Science',
+  BSH: 'Basic Sciences and Humanities',
   CIVIL: 'Civil Engineering',
+  CSD: 'Computer Science and Design',
+  CSE: 'Computer Science and Engineering',
+  EE: 'Electrical Engineering',
+  ECE: 'Electronics and Computer Engineering',
+  ENTC: 'Electronics and Telecommunication Engineering',
+  MECH: 'Mechanical Engineering',
+  MCTR: 'Mechatronics Engineering',
+  PPE: 'Plastic and Polymer Engineering',
 }
 
 const YEAR_MAP: Record<string, string> = {

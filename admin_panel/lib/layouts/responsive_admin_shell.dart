@@ -14,6 +14,7 @@ import '../screens/admins_screen.dart';
 import '../screens/role_removals_screen.dart';
 import '../screens/content_moderation_screen.dart';
 import '../screens/broadcast_screen.dart';
+import '../screens/queries_screen.dart';
 import '../screens/admin_releases_screen.dart';
 import '../screens/admin_login_screen.dart';
 
@@ -28,6 +29,7 @@ enum AdminTab {
   roleRemovals,
   contentModeration,
   broadcast,
+  queries,
   appReleases,
 }
 
@@ -59,6 +61,7 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
       service.fetchAdmins();
       service.fetchRoleRequests();
       service.fetchReportedContent();
+      service.fetchSupportQueries();
     });
   }
 
@@ -94,6 +97,8 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
         return const ContentModerationScreen();
       case AdminTab.broadcast:
         return const BroadcastScreen();
+      case AdminTab.queries:
+        return const QueriesScreen();
       case AdminTab.appReleases:
         return const AdminReleasesScreen();
     }
@@ -121,6 +126,8 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
         return 'Content & Post Moderation';
       case AdminTab.broadcast:
         return 'Broadcast Announcement System';
+      case AdminTab.queries:
+        return 'User Queries & Direct Messaging';
       case AdminTab.appReleases:
         return 'App Releases & In-App Updates';
     }
@@ -370,6 +377,13 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
                   'Broadcast Alert',
                 ),
                 _sidebarNavItem(
+                  AdminTab.queries,
+                  Icons.support_agent_rounded,
+                  'Queries & Messages',
+                  badgeCount: service.pendingQueriesCount,
+                  badgeColor: AdminTheme.statusDanger,
+                ),
+                _sidebarNavItem(
                   AdminTab.appReleases,
                   Icons.system_update_rounded,
                   'App Releases',
@@ -575,6 +589,13 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
                 _sidebarNavItem(AdminTab.roleRemovals, Icons.remove_moderator_rounded, 'Role Removals'),
                 _sidebarNavItem(AdminTab.contentModeration, Icons.gavel_rounded, 'Content Moderation'),
                 _sidebarNavItem(AdminTab.broadcast, Icons.campaign_rounded, 'Broadcast Alert'),
+                _sidebarNavItem(
+                  AdminTab.queries,
+                  Icons.support_agent_rounded,
+                  'Queries & Messages',
+                  badgeCount: service.pendingQueriesCount,
+                  badgeColor: AdminTheme.statusDanger,
+                ),
                 _sidebarNavItem(AdminTab.appReleases, Icons.system_update_rounded, 'App Releases'),
               ],
             ),

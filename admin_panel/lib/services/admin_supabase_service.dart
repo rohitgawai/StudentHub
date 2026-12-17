@@ -849,6 +849,97 @@ class AdminSupabaseService extends ChangeNotifier {
     }
   }
 
+  List<Map<String, dynamic>> _supportQueries = [];
+  List<Map<String, dynamic>> get supportQueries => _supportQueries;
+  int get pendingQueriesCount =>
+      _supportQueries.where((q) => q['status'] == 'pending').length;
+
+  Future<void> fetchSupportQueries() async {
+    try {
+      final res = await _client
+          .from('support_queries')
+          .select()
+          .order('created_at', ascending: false)
+          .limit(150);
+      _supportQueries = (res as List<dynamic>).cast<Map<String, dynamic>>();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('fetchSupportQueries error: $e');
+    }
+  }
+
+  /// Sends a direct in-app + OS push message to a specific user (same pipeline
+  /// as Broadcast Announcement, scoped to [userId]).
+  Future<bool> sendDirectUserMessage({
+    required String userId,
+    required String title,
+    required String body,
+  }) async {
+    try {
+      final notifId = 'dm_${DateTime.now().millisecondsSinceEpoch}';
+      await _client.from('broadcasts').upsert({
+        'id': notifId,
+        'title': title,
+        'body': body,
+        'branch': 'USER:$userId',
+        'year': 'ALL',
+        'target_user_id': userId,
+        'author_name': 'Admin',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+
+      await http.post(
+        Uri.parse(SupabaseConfig.pushFunctionUrl),
+        headers: {
+          'Content-Type': 'application/json',
+          if (SupabaseConfig.pushSecret.isNotEmpty)
+            'X-Push-Secret': SupabaseConfig.pushSecret,
+        },
+        body: jsonEncode({
+          'post_id': notifId,
+          'title': title,
+          'body': body,
+          'category': 'announcement',
+          'author_id': 'admin_official',
+          'device_id': 'admin_panel',
+          'type': 'announcement',
+          'recipient_user_id': userId,
+          'skip_sender_device': false,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      return true;
+    } catch (e) {
+      debugPrint('sendDirectUserMessage error: $e');
+      return false;
+    }
+  }
+
+  Future<void> replyToSupportQuery({
+    required String queryId,
+    String? userId,
+    required String title,
+    required String body,
+    bool markResolved = true,
+  }) async {
+    if (userId != null && userId.isNotEmpty) {
+      await sendDirectUserMessage(userId: userId, title: title, body: body);
+    }
+    await _client.from('support_queries').update({
+      'admin_reply': '$title: $body',
+      'replied_at': DateTime.now().toUtc().toIso8601String(),
+      if (markResolved) 'status': 'resolved',
+    }).eq('id', queryId);
+    await fetchSupportQueries();
+  }
+
+  Future<void> updateSupportQueryStatus(String queryId, String status) async {
+    await _client
+        .from('support_queries')
+        .update({'status': status})
+        .eq('id', queryId);
+    await fetchSupportQueries();
+  }
+
   @override
   void dispose() {
     _presenceChannel?.unsubscribe();

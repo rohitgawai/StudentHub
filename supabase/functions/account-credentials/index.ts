@@ -25,6 +25,7 @@ type Action = (typeof ALLOWED_ACTIONS)[number]
 interface RequestPayload {
   action?: string
   email?: string
+  identifier?: string
   password?: string
   device_id?: string
   admin_user_id?: string
@@ -91,31 +92,55 @@ Deno.serve(async (req: Request) => {
 
   const action = (payload.action ?? '').trim()
   const email = (payload.email ?? '').trim().toLowerCase()
+  const identifier = (payload.identifier ?? payload.email ?? '').trim()
   const password = payload.password ?? ''
   const deviceId = (payload.device_id ?? '').trim()
   const explicitUserId = (payload.user_id ?? '').trim()
 
-  if (!email || !password || !deviceId) {
-    return errorResponse('Missing email, password, or device_id', 400)
+  if ((!identifier && !explicitUserId) || !password || !deviceId) {
+    return errorResponse('Missing identifier, password, or device_id', 400)
   }
-  if (password.length < 6) {
+  const requiresEightChars =
+    action === 'set_password' ||
+    action === 'reset_password' ||
+    action === 'admin_reset_password'
+  if (requiresEightChars && password.length < 8) {
+    return errorResponse('Password must be at least 8 characters', 400)
+  }
+  if (!requiresEightChars && password.length < 6) {
     return errorResponse('Password must be at least 6 characters', 400)
   }
   if (!ALLOWED_ACTIONS.includes(action as Action)) {
     return errorResponse('Invalid action', 400)
   }
 
-  let profileQuery = supabase
-    .from('profiles')
-    .select('user_id, has_password, roles, student_or_employee_id, is_verified')
-  
-  if (explicitUserId) {
-    profileQuery = profileQuery.eq('user_id', explicitUserId)
-  } else {
-    profileQuery = profileQuery.eq('email', email)
-  }
+  let profiles: ProfileRow[] | null = null
+  let profileError: { message: string } | null = null
 
-  const { data: profiles, error: profileError } = await profileQuery.limit(5)
+  if (explicitUserId) {
+    const res = await supabase
+      .from('profiles')
+      .select('user_id, has_password, roles, student_or_employee_id, is_verified')
+      .eq('user_id', explicitUserId)
+      .limit(5)
+    profiles = res.data as ProfileRow[] | null
+    profileError = res.error
+  } else if (identifier.includes('@')) {
+    const res = await supabase
+      .from('profiles')
+      .select('user_id, has_password, roles, student_or_employee_id, is_verified')
+      .eq('email', identifier.toLowerCase())
+      .limit(5)
+    profiles = res.data as ProfileRow[] | null
+    profileError = res.error
+  } else {
+    // Mobile number lookup via SQL RPC
+    const res = await supabase.rpc('lookup_profile_for_login', {
+      p_identifier: identifier,
+    })
+    profiles = res.data as ProfileRow[] | null
+    profileError = res.error
+  }
 
   if (profileError) {
     console.error('account-credentials profile lookup failed', profileError.message)

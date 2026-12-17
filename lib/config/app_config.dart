@@ -59,20 +59,25 @@ class AppConfig {
       academicColorHex: json['academicColorHex'] ?? '#0288D1',
       contactEmail: json['contactEmail'] ?? 'support@studenthub.edu',
       supportPhone: json['supportPhone'] ?? '+91 98765 43210',
-      departments: List<String>.from(json['departments'] ?? [
-        'Computer Science & Engineering',
-        'Information Technology',
-        'Electronics & Communication',
-        'Mechanical Engineering',
+      departments: List<String>.from(json['departments'] ?? const [
+        'Agricultural Engineering',
+        'Artificial Intelligence and Data Science',
+        'Basic Sciences and Humanities',
         'Civil Engineering',
-        'Management Studies'
+        'Computer Science and Design',
+        'Computer Science and Engineering',
+        'Electrical Engineering',
+        'Electronics and Computer Engineering',
+        'Electronics and Telecommunication Engineering',
+        'Mechanical Engineering',
+        'Mechatronics Engineering',
+        'Plastic and Polymer Engineering',
       ]),
       academicYears: List<String>.from(json['academicYears'] ?? [
         'First Year',
         'Second Year',
         'Third Year',
         'Final Year',
-        'Postgraduate'
       ]),
       postCategories: List<String>.from(json['postCategories'] ?? [
         'Announcement',
@@ -180,19 +185,24 @@ class AppConfig {
       contactEmail: 'support@studenthub.edu',
       supportPhone: '+91 98765 43210',
       departments: [
-        'Computer Science & Engineering',
-        'Information Technology',
-        'Electronics & Communication',
-        'Mechanical Engineering',
+        'Agricultural Engineering',
+        'Artificial Intelligence and Data Science',
+        'Basic Sciences and Humanities',
         'Civil Engineering',
-        'Management Studies'
+        'Computer Science and Design',
+        'Computer Science and Engineering',
+        'Electrical Engineering',
+        'Electronics and Computer Engineering',
+        'Electronics and Telecommunication Engineering',
+        'Mechanical Engineering',
+        'Mechatronics Engineering',
+        'Plastic and Polymer Engineering',
       ],
       academicYears: [
         'First Year',
         'Second Year',
         'Third Year',
         'Final Year',
-        'Postgraduate'
       ],
       postCategories: [
         'Announcement',

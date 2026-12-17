@@ -22,9 +22,9 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
   late TextEditingController yearCtrl;
   late TextEditingController sectionCtrl;
   late TextEditingController groupCtrl;
+  late TextEditingController deptCtrl;
   late TextEditingController rollCtrl;
-  String selectedLevel = 'UG';
-  late String deptCode;
+  static const String _fixedLevel = 'UG';
 
   @override
   void initState() {
@@ -36,38 +36,34 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
   void didUpdateWidget(covariant MitIdInputField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.department != widget.department) {
-      _updateDeptCode();
+      deptCtrl.text = _defaultDeptCode(widget.department);
       _notifyCombined();
     }
   }
 
-  void _updateDeptCode() {
-    final d = widget.department.toLowerCase();
-    if (d.contains('electronics') || d.contains('ece')) {
-      deptCode = 'ECE';
-    } else if (d.contains('computer') || d.contains('cse')) {
-      deptCode = 'CSE';
-    } else if (d.contains('mechanical') || d.contains('mech')) {
-      deptCode = 'MECH';
-    } else if (d.contains('civil')) {
-      deptCode = 'CIVIL';
-    } else if (d.contains('information') || d.contains('it')) {
-      deptCode = 'IT';
-    } else if (d.contains('data') || d.contains('ai')) {
-      deptCode = 'AIDS';
-    } else {
-      deptCode = 'ECE';
-    }
+  String _defaultDeptCode(String department) {
+    final d = department.toLowerCase();
+    if (d.contains('agricultural')) return 'AGRI';
+    if (d.contains('artificial intelligence') || d.contains('data science')) return 'AIDS';
+    if (d.contains('basic sciences') || d.contains('humanities')) return 'BSH';
+    if (d.contains('civil')) return 'CIVIL';
+    if (d.contains('computer science and design') || d.contains('design')) return 'CSD';
+    if (d.contains('computer science') || d.contains('cse')) return 'CSE';
+    if (d.contains('electrical')) return 'EE';
+    if (d.contains('electronics and computer')) return 'ECE';
+    if (d.contains('telecommunication') || d.contains('entc')) return 'ENTC';
+    if (d.contains('mechatronics')) return 'MCTR';
+    if (d.contains('mechanical')) return 'MECH';
+    if (d.contains('plastic') || d.contains('polymer')) return 'PPE';
+    return 'CSE';
   }
 
   void _parseInitialValue() {
-    _updateDeptCode();
-
-    var yr = '21';
-    var sec = 'B';
-    var grp = '01';
-    var lvl = 'UG';
-    var rll = '12345';
+    var yr = '25';
+    var sec = 'A';
+    var grp = '03';
+    var dpt = _defaultDeptCode(widget.department);
+    var rll = '47401';
 
     if (widget.initialValue.isNotEmpty) {
       final val = widget.initialValue.trim();
@@ -84,7 +80,9 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
       if (parts.length >= 6) {
         sec = parts[1];
         grp = parts[2];
-        lvl = parts[3];
+        if (parts[4].trim().isNotEmpty) {
+          dpt = parts[4].trim().toUpperCase();
+        }
         rll = parts[5];
       }
     }
@@ -92,8 +90,8 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
     yearCtrl = TextEditingController(text: yr);
     sectionCtrl = TextEditingController(text: sec);
     groupCtrl = TextEditingController(text: grp);
+    deptCtrl = TextEditingController(text: dpt);
     rollCtrl = TextEditingController(text: rll);
-    selectedLevel = (lvl == 'PG') ? 'PG' : 'UG';
   }
 
   @override
@@ -101,6 +99,7 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
     yearCtrl.dispose();
     sectionCtrl.dispose();
     groupCtrl.dispose();
+    deptCtrl.dispose();
     rollCtrl.dispose();
     super.dispose();
   }
@@ -109,9 +108,10 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
     final yr = yearCtrl.text.trim();
     final sec = sectionCtrl.text.trim().toUpperCase();
     final grp = groupCtrl.text.trim();
+    final dpt = deptCtrl.text.trim().toUpperCase();
     final rll = rollCtrl.text.trim();
     final full =
-        'MIT${yr.isEmpty ? '21' : yr}-${sec.isEmpty ? 'B' : sec}-${grp.isEmpty ? '01' : grp}-$selectedLevel-$deptCode-${rll.isEmpty ? '12345' : rll}';
+        'MIT${yr.isEmpty ? '25' : yr}-${sec.isEmpty ? 'A' : sec}-${grp.isEmpty ? '03' : grp}-$_fixedLevel-${dpt.isEmpty ? 'CSE' : dpt}-${rll.isEmpty ? '47401' : rll}';
     widget.onChanged(full);
   }
 
@@ -152,7 +152,7 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
               ),
               const SizedBox(width: 8),
               SelectableText(
-                'MIT${yearCtrl.text}-${sectionCtrl.text.toUpperCase()}-${groupCtrl.text}-$selectedLevel-$deptCode-${rollCtrl.text}',
+                'MIT${yearCtrl.text}-${sectionCtrl.text.toUpperCase()}-${groupCtrl.text}-$_fixedLevel-${deptCtrl.text.toUpperCase()}-${rollCtrl.text}',
                 style: TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 15,
@@ -179,7 +179,7 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
                 controller: yearCtrl,
                 width: 50,
                 maxLength: 2,
-                hint: '21',
+                hint: '25',
                 keyboardType: TextInputType.number,
                 isDark: isDark,
               ),
@@ -190,7 +190,7 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
                 controller: sectionCtrl,
                 width: 44,
                 maxLength: 1,
-                hint: 'B',
+                hint: 'A',
                 textCapitalization: TextCapitalization.characters,
                 isDark: isDark,
               ),
@@ -201,72 +201,28 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
                 controller: groupCtrl,
                 width: 52,
                 maxLength: 2,
-                hint: '01',
+                hint: '03',
                 keyboardType: TextInputType.number,
                 isDark: isDark,
               ),
               _buildHyphen(),
 
-              // Segment 5: Level Dropdown (UG / PG)
-              Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF18181B) : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark ? const Color(0xFF262626) : Colors.grey.shade400,
-                  ),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: selectedLevel,
-                    dropdownColor: isDark ? const Color(0xFF1E1E24) : Colors.white,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: isDark ? Colors.white : Colors.black,
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'UG',
-                        child: Text(
-                          'UG',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'PG',
-                        child: Text(
-                          'PG',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() => selectedLevel = val);
-                        _notifyCombined();
-                      }
-                    },
-                  ),
-                ),
+              // Segment 5: Level (UG Only)
+              _buildBadgeBox(
+                _fixedLevel,
+                isDark ? const Color(0xFF60A5FA) : Colors.blueGrey.shade700,
+                isDark,
               ),
               _buildHyphen(),
 
-              // Segment 6: Dept Code Badge (Fixed from Department selection)
-              _buildBadgeBox(
-                deptCode,
-                isDark ? const Color(0xFF60A5FA) : Colors.blueGrey.shade700,
-                isDark,
+              // Segment 6: Branch / Dept Code (Typable)
+              _buildInputBox(
+                controller: deptCtrl,
+                width: 72,
+                maxLength: 6,
+                hint: 'CSE',
+                textCapitalization: TextCapitalization.characters,
+                isDark: isDark,
               ),
               _buildHyphen(),
 
@@ -275,7 +231,7 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
                 controller: rollCtrl,
                 width: 90,
                 maxLength: 5,
-                hint: '12345',
+                hint: '47401',
                 keyboardType: TextInputType.number,
                 isDark: isDark,
               ),
@@ -284,7 +240,7 @@ class _MitIdInputFieldState extends State<MitIdInputField> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Format auto-generates (e.g. MIT21-B-01-UG-ECE-12345)',
+          'Format auto-generates (e.g. MIT25-A-03-UG-CSE-47401)',
           style: TextStyle(
             fontSize: 11,
             color: isDark ? const Color(0xFF71717A) : Colors.grey,

@@ -25,21 +25,17 @@ class _ProgressiveFormScreenState extends State<ProgressiveFormScreen> {
   String _avatarUrl = '';
   late String _selectedDepartment;
   late String _selectedYear;
-  final _idController = TextEditingController(text: 'MIT25-A-03-UG-CSE-47484');
+  final _idController = TextEditingController(text: 'MIT25-A-03-UG-CSE-47401');
 
   static const List<String> _availableInterests = [
-    'AI & Machine Learning',
-    'Data Science & Analytics',
-    'Hackathons & Coding',
-    'UI / UX Design',
-    'Web & App Development',
-    'Cloud & DevOps',
-    'Cybersecurity',
-    'Robotics & IoT',
-    'Scholarships & Grants',
-    'Placements & Internships',
-    'Cultural & Arts',
-    'Sports & Fitness',
+    'AI & ML',
+    'Coding',
+    'UI / UX',
+    'Web & App',
+    'Placements',
+    'Robotics',
+    'Cultural',
+    'Sports',
   ];
   final Set<String> _selectedInterests = {};
 
@@ -405,7 +401,11 @@ class _ProgressiveFormScreenState extends State<ProgressiveFormScreen> {
                               const SizedBox(height: 16),
 
                               DropdownButtonFormField<String>(
-                                initialValue: _selectedDepartment,
+                                initialValue: cfg.departments.contains(_selectedDepartment)
+                                    ? _selectedDepartment
+                                    : cfg.departments.first,
+                                isExpanded: true,
+                                menuMaxHeight: 240,
                                 decoration: InputDecoration(
                                   labelText: 'Department',
                                   prefixIcon: const Icon(Icons.school),

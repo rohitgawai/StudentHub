@@ -3,6 +3,7 @@ package com.example.student_hub
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -12,6 +13,7 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "student_hub/security"
     private val CHANNEL_MEDIA = "student_hub/mediastore"
     private val CHANNEL_INSTALLER = "student_hub/installer"
+    private val CHANNEL_DEVICE_ID = "student_hub/device_id"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -71,6 +73,22 @@ class MainActivity : FlutterActivity() {
                     else -> {
                         result.notImplemented()
                     }
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_DEVICE_ID)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getAndroidId") {
+                    try {
+                        val androidId = Settings.Secure.getString(
+                            applicationContext.contentResolver,
+                            Settings.Secure.ANDROID_ID
+                        )
+                        result.success(androidId ?: "")
+                    } catch (e: Exception) {
+                        result.success("")
+                    }
+                } else {
+                    result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_INSTALLER)

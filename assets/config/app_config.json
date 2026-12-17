@@ -13,19 +13,24 @@
   "contactEmail": "support@studenthub.edu",
   "supportPhone": "+91 98765 43210",
   "departments": [
-    "Computer Science & Engineering",
-    "Information Technology",
-    "Electronics & Communication",
-    "Mechanical Engineering",
+    "Agricultural Engineering",
+    "Artificial Intelligence and Data Science",
+    "Basic Sciences and Humanities",
     "Civil Engineering",
-    "Management Studies"
+    "Computer Science and Design",
+    "Computer Science and Engineering",
+    "Electrical Engineering",
+    "Electronics and Computer Engineering",
+    "Electronics and Telecommunication Engineering",
+    "Mechanical Engineering",
+    "Mechatronics Engineering",
+    "Plastic and Polymer Engineering"
   ],
   "academicYears": [
     "First Year",
     "Second Year",
     "Third Year",
-    "Final Year",
-    "Postgraduate"
+    "Final Year"
   ],
   "postCategories": [
     "Announcement",

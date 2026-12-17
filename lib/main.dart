@@ -14,6 +14,7 @@ import 'services/update_service.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
 import 'screens/auth_screen.dart';
+import 'screens/auth_loading_screen.dart';
 import 'screens/progressive_form_screen.dart';
 import 'screens/home_feed_screen.dart';
 import 'screens/events_screen.dart';
@@ -26,23 +27,20 @@ import 'widgets/create_event_modal.dart';
 import 'widgets/create_gallery_modal.dart';
 import 'widgets/post_detail_modal.dart';
 
+Future<void>? _startupSessionFuture;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Fast unawaited local warm-up so runApp() starts on frame 1 immediately.
   unawaited(LocalStoreService.instance.warmUp());
   final dataService = MockDataService();
+  _startupSessionFuture = _initBackend(dataService);
   runApp(
     ChangeNotifierProvider.value(
       value: dataService,
       child: const StudentHubApp(),
     ),
   );
-  // Background backend init delayed post-frame so app startup renders instantly
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    Future.delayed(const Duration(seconds: 2), () {
-      _initBackend(dataService);
-    });
-  });
 }
 
 Future<void> _initBackend(MockDataService dataService) async {
@@ -56,7 +54,8 @@ Future<void> _initBackend(MockDataService dataService) async {
     debugPrint('StudentHub: Supabase init skipped: $e');
     return;
   }
-  await dataService.syncNow();
+  await dataService.verifyOrRecoverSessionOnStartup();
+  unawaited(dataService.syncNow());
   // OS-level push: registers the device token and listens for new-post pushes.
   // Safe to run even when Firebase config is present but the backend is down.
   try {
@@ -114,14 +113,24 @@ class AppRoot extends StatefulWidget {
 class _AppRootState extends State<AppRoot> {
   bool _showSplash = true;
 
+  Future<void> _finishSplash() async {
+    final pending = _startupSessionFuture;
+    if (pending != null) {
+      try {
+        await pending.timeout(const Duration(milliseconds: 1200));
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() => _showSplash = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_showSplash) {
       return SplashScreen(
         onGetStarted: () {
-          if (mounted) {
-            setState(() => _showSplash = false);
-          }
+          unawaited(_finishSplash());
         },
       );
     }
@@ -143,6 +152,7 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
   // straight to the feed only after a real login or a restored session that
   // completed onboarding (see restoredCompletedSession below).
   bool isAuthenticated = false;
+  bool _showAuthLoading = false;
 
   final GlobalKey _homeKey = GlobalKey();
   final GlobalKey _eventsKey = GlobalKey();
@@ -286,8 +296,10 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
       }
       return AuthScreen(
         onLoginComplete: () {
-          setState(() => isAuthenticated = true);
-          unawaited(PushService.instance.rebindToken());
+          setState(() {
+            isAuthenticated = true;
+            _showAuthLoading = true;
+          });
         },
       );
     }
@@ -298,11 +310,24 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> with 
       );
     }
 
+    if (dataService.pendingAuthLoading || _showAuthLoading) {
+      return AuthLoadingScreen(
+        onReady: () {
+          dataService.pendingAuthLoading = false;
+          if (mounted) {
+            setState(() => _showAuthLoading = false);
+          }
+        },
+      );
+    }
+
     if (!isAuthenticated && !dataService.restoredCompletedSession) {
       return AuthScreen(
         onLoginComplete: () {
-          setState(() => isAuthenticated = true);
-          unawaited(PushService.instance.rebindToken());
+          setState(() {
+            isAuthenticated = true;
+            _showAuthLoading = true;
+          });
         },
       );
     }

@@ -15,7 +15,6 @@ import '../models/notification_model.dart';
 import '../models/form_models.dart';
 import 'local_store_service.dart';
 import 'analytics_service.dart';
-import 'push_service.dart';
 import 'update_service.dart';
 
 /// Which password interaction the login form must show next.
@@ -1319,6 +1318,290 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(syncNow());
   }
 
+  /// Checks email, mobile number, and MIT ID uniqueness via SQL RPC.
+  Future<({bool emailAvailable, bool mobileAvailable, bool mitIdAvailable})>
+      checkRegistrationAvailability({
+    String email = '',
+    String mobile = '',
+    String mitId = '',
+    String excludeUserId = '',
+  }) async {
+    final client = _client;
+    if (client == null) {
+      return (emailAvailable: true, mobileAvailable: true, mitIdAvailable: true);
+    }
+    final res = await client.rpc('check_registration_availability', params: {
+      'p_email': email.trim().toLowerCase(),
+      'p_mobile': mobile.trim(),
+      'p_mit_id': mitId.trim().toUpperCase(),
+      'p_exclude_user_id': excludeUserId,
+    }).timeout(const Duration(seconds: 12));
+    if (res is Map) {
+      return (
+        emailAvailable: res['email_available'] as bool? ?? true,
+        mobileAvailable: res['mobile_available'] as bool? ?? true,
+        mitIdAvailable: res['mit_id_available'] as bool? ?? true,
+      );
+    }
+    return (emailAvailable: true, mobileAvailable: true, mitIdAvailable: true);
+  }
+
+  /// Creates a brand-new account with all mandatory fields (name, email,
+  /// mobile, 8+ char password, department, year, MIT ID) plus optional avatar
+  /// and interests.
+  Future<void> createAccountWithDetails({
+    required String name,
+    required String email,
+    required String mobileNumber,
+    required String password,
+    required String department,
+    required String year,
+    required String studentOrEmployeeId,
+    String avatarUrl = '',
+    List<String> interests = const [],
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw Exception('You are offline. Connect to the internet to create an account.');
+    }
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanMobile = mobileNumber.trim();
+    final cleanMitId = studentOrEmployeeId.trim().toUpperCase();
+
+    final avail = await checkRegistrationAvailability(
+      email: cleanEmail,
+      mobile: cleanMobile,
+      mitId: cleanMitId,
+    );
+    if (!avail.emailAvailable) {
+      throw Exception('This email is already registered. Please log in instead.');
+    }
+    if (!avail.mobileAvailable) {
+      throw Exception('This mobile number is already registered to another account.');
+    }
+    if (!avail.mitIdAvailable) {
+      throw Exception('MIT ID "$cleanMitId" is already registered to another account.');
+    }
+
+    _isLoggedOut = false;
+    logoutReason = null;
+    wasLoggedOutFromAnotherDevice = false;
+    _kickedForDeviceId = null;
+    pendingAuthLoading = true;
+    final deviceId = await LocalStoreService.instance.getDeviceId();
+
+    currentUser = UserModel(
+      id: 'usr_${DateTime.now().millisecondsSinceEpoch}',
+      name: name.trim(),
+      email: cleanEmail,
+      studentOrEmployeeId: cleanMitId,
+      department: department,
+      year: year,
+      mobileNumber: cleanMobile,
+      avatarUrl: avatarUrl,
+      roles: const [UserRole.student],
+      savedPostIds: const [],
+      registeredEventIds: const [],
+      hasCompletedProgressiveForm: true,
+      interests: interests,
+      activeDeviceId: deviceId,
+    );
+    activeRole = UserRole.student;
+    _syncedDeviceId = deviceId;
+    _restoredCompletedSession = true;
+    _hadServerProfile = true;
+    _invalidateDataCaches();
+    await _persistProfile();
+    await _callCredentialsFunction(
+      action: 'set_password',
+      email: cleanEmail,
+      password: password,
+      deviceId: deviceId,
+    );
+    notifyListeners();
+    _scheduleLocalSave();
+    unawaited(flushLocalSave());
+    _subscribeRealtimeOwnProfile();
+    _subscribePresence();
+  }
+
+  /// Logs in directly using Email OR Mobile Number + Password.
+  Future<void> loginWithIdentifierAndPassword({
+    required String identifier,
+    required String password,
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw Exception('You are offline. Connect to the internet to log in.');
+    }
+    final cleanId = identifier.trim();
+    if (cleanId.isEmpty) {
+      throw Exception('Enter your registered email or mobile number.');
+    }
+    final deviceId = await LocalStoreService.instance.getDeviceId();
+
+    final rows = await client
+        .rpc('lookup_profile_for_login', params: {'p_identifier': cleanId})
+        .timeout(const Duration(seconds: 12));
+    if (rows is! List || rows.isEmpty) {
+      throw Exception('Please check your email/mobile or password and try again.');
+    }
+    final serverRow = Map<String, dynamic>.from(rows.first as Map);
+    final email = serverRow['email']?.toString() ?? '';
+    final name = serverRow['name']?.toString() ?? '';
+    final mobile = serverRow['mobile_number']?.toString() ?? '';
+
+    await _callCredentialsFunction(
+      action: 'verify_login',
+      email: email.isNotEmpty ? email : cleanId,
+      identifier: cleanId,
+      password: password,
+      deviceId: deviceId,
+    );
+
+    _isLoggedOut = false;
+    logoutReason = null;
+    wasLoggedOutFromAnotherDevice = false;
+    _kickedForDeviceId = null;
+    pendingAuthLoading = true;
+    _restoredCompletedSession = serverRow['has_completed_progressive_form'] as bool? ?? true;
+
+    await _adoptServerProfile(
+      client,
+      serverRow,
+      name: name,
+      email: email,
+      mobileNumber: mobile,
+      deviceId: deviceId,
+    );
+    await _pushLoginAlert(
+      userId: serverRow['user_id']?.toString() ?? currentUser.id,
+      deviceId: deviceId,
+    );
+    unawaited(
+      AnalyticsService.instance.setUser(
+        userId: currentUser.id,
+        role: currentUser.roles.map((r) => r.name).join(','),
+        department: currentUser.department,
+        year: currentUser.year,
+      ),
+    );
+    unawaited(AnalyticsService.instance.logEvent('login'));
+  }
+
+  /// Sends a Forgot Password request to Administration (`support_queries` table).
+  Future<void> submitForgotPasswordQuery({
+    required String email,
+    String message = '',
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw Exception('You are offline. Connect to the internet to contact administration.');
+    }
+    final cleanEmail = email.trim().toLowerCase();
+    String matchedUserId = '';
+    String matchedName = '';
+    String matchedMitId = '';
+    try {
+      final profile = await _bestProfileByEmail(cleanEmail, client);
+      if (profile != null) {
+        matchedUserId = profile['user_id']?.toString() ?? '';
+        matchedName = profile['name']?.toString() ?? '';
+        matchedMitId = profile['student_or_employee_id']?.toString() ?? '';
+      }
+    } catch (_) {
+      // Best-effort profile enrichment.
+    }
+    await client.from('support_queries').insert({
+      'query_type': 'forgot_password',
+      'email': cleanEmail,
+      'user_id': matchedUserId,
+      'user_name': matchedName,
+      'student_or_employee_id': matchedMitId,
+      'message': message.trim().isEmpty
+          ? 'User requested password recovery assistance.'
+          : message.trim(),
+      'status': 'pending',
+    }).timeout(const Duration(seconds: 12));
+  }
+
+  /// Runs during SplashScreen before HomeFeedScreen renders:
+  /// 1. If a local session exists, verifies active_device_id on server so a
+  ///    kicked device never flashes HomeFeedScreen.
+  /// 2. If no local session exists (e.g. reinstalled on same Android device),
+  ///    checks recover_session_by_device(deviceId) to auto-restore directly.
+  Future<void> verifyOrRecoverSessionOnStartup() async {
+    final client = _client;
+    if (client == null) return;
+    try {
+      final deviceId = await LocalStoreService.instance.getDeviceId();
+      if (!isLoggedOut && currentUser.id.isNotEmpty && currentUser.id != 'usr_101') {
+        final rows = await client
+            .from('profiles')
+            .select('active_device_id')
+            .eq('user_id', currentUser.id)
+            .limit(1)
+            .timeout(const Duration(seconds: 4));
+        if (rows.isNotEmpty) {
+          final serverDev = rows.first['active_device_id']?.toString() ?? '';
+          if (serverDev.isNotEmpty && serverDev != deviceId) {
+            await handleRemoteDeviceKick(serverDev);
+          } else {
+            _syncedDeviceId = deviceId;
+          }
+        }
+      } else if (currentUser.id.isEmpty || currentUser.id == 'usr_101') {
+        final rows = await client
+            .rpc('recover_session_by_device', params: {'p_device_id': deviceId})
+            .timeout(const Duration(seconds: 4));
+        if (rows is List && rows.isNotEmpty) {
+          final row = Map<String, dynamic>.from(rows.first as Map);
+          _isLoggedOut = false;
+          logoutReason = null;
+          wasLoggedOutFromAnotherDevice = false;
+          _restoredCompletedSession = true;
+          await _adoptServerProfile(
+            client,
+            row,
+            name: row['name']?.toString() ?? '',
+            email: row['email']?.toString() ?? '',
+            mobileNumber: row['mobile_number']?.toString() ?? '',
+            deviceId: deviceId,
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('StudentHub: startup session verify/recover skipped: $e');
+    }
+  }
+
+  /// Smoothly logs out this device when another device logs into the account.
+  Future<void> handleRemoteDeviceKick(String? newDeviceId) async {
+    if (isLoggedOut) return;
+    if (newDeviceId != null &&
+        newDeviceId.isNotEmpty &&
+        _kickedForDeviceId == newDeviceId) {
+      return;
+    }
+    _kickedForDeviceId = newDeviceId ?? 'remote_kick';
+    _notifications.insert(
+      0,
+      NotificationModel(
+        id: 'notif_dev_${DateTime.now().microsecondsSinceEpoch}',
+        title: 'Logged in on Another Device',
+        body:
+            'Your account is now active on another device. For single-device security, this device was signed out.',
+        category: NotificationCategory.personal,
+        timestamp: DateTime.now(),
+      ),
+    );
+    await logout(
+      reason: 'Your account is currently active on another device.',
+      keepAsLastKnown: false,
+      fromAnotherDevice: true,
+    );
+  }
+
   /// Verifies the account password (used when logging in from a device that is
   /// not the one that set the password). On success the account is adopted,
   /// the active device rotates server-side (kicking the previous session), and
@@ -1484,6 +1767,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   Future<Map<String, dynamic>> _callCredentialsFunction({
     required String action,
     required String email,
+    String? identifier,
     required String password,
     required String deviceId,
   }) async {
@@ -1504,6 +1788,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           body: jsonEncode({
             'action': action,
             'email': email.trim().toLowerCase(),
+            if (identifier != null && identifier.trim().isNotEmpty)
+              'identifier': identifier.trim(),
             'password': password,
             'device_id': deviceId,
           }),
@@ -1520,7 +1806,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     if (res.statusCode >= 200 && res.statusCode < 300) return decoded;
     switch (decoded['error']?.toString()) {
       case 'wrong_password':
-        throw Exception('Incorrect password. Please try again.');
+        throw Exception('Please check your password and try again.');
       case 'device_mismatch':
         throw Exception(
           'Password reset is only allowed from the device where the password was originally set.',
@@ -1651,6 +1937,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
 
   UserModel? lastKnownUser;
   bool wasLoggedOutFromAnotherDevice = false;
+  bool pendingAuthLoading = false;
 
   Future<void> logout({
     String? reason,
@@ -2087,18 +2374,6 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                         relatedPostId: isUpdate ? 'app_update' : null,
                       ),
                     );
-                    if (id.startsWith('warn_') || targetUserId.isNotEmpty) {
-                      if (id.startsWith('warn_')) {
-                        unawaited(_localStore.markOsWarnShown(id));
-                      }
-                      unawaited(
-                        PushService.instance.showOsNotification(
-                          title: displayTitle,
-                          body: body,
-                          isUrgent: true,
-                        ),
-                      );
-                    }
                     _invalidateDataCaches();
                     notifyListeners();
                     _scheduleLocalSave();
@@ -2378,6 +2653,24 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
               }
             },
           )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'profiles',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'user_id',
+              value: userId,
+            ),
+            callback: (payload) async {
+              final newDev = payload.newRecord['active_device_id']?.toString() ?? '';
+              if (newDev.isEmpty) return;
+              final localDev = await LocalStoreService.instance.getDeviceId();
+              if (newDev != localDev && !isLoggedOut) {
+                unawaited(handleRemoteDeviceKick(newDev));
+              }
+            },
+          )
           .subscribe();
       debugPrint('StudentHub: Realtime own-profile channel subscribed.');
     } catch (e) {
@@ -2643,12 +2936,15 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       // from the last 14 days so students don't miss recent announcements
       // across app updates.
       final defaultCutoff = nowUtc.subtract(const Duration(days: 14));
-      final shownOsWarnIds = await _localStore.getShownOsWarnIds();
 
       for (final row in rows) {
         final id = row['id']?.toString();
         if (id == null || id.isEmpty) continue;
         final branch = row['branch']?.toString() ?? 'ALL';
+        final targetUserIdCol = row['target_user_id']?.toString() ?? '';
+        if (targetUserIdCol.isNotEmpty && targetUserIdCol != currentUser.id) {
+          continue;
+        }
         if (branch.startsWith('USER:')) {
           final targetUserId = branch.substring(5).trim();
           if (targetUserId.isNotEmpty && targetUserId != currentUser.id) {
@@ -2724,26 +3020,6 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             relatedPostId: isUpdate ? 'app_update' : null,
           ),
         );
-        if (id.startsWith('warn_') && branch.startsWith('USER:')) {
-          final isFreshWarning =
-              nowUtc.difference(createdAt).inMinutes <= 30;
-          if (isFreshWarning && !shownOsWarnIds.contains(id)) {
-            shownOsWarnIds.add(id);
-            unawaited(_localStore.markOsWarnShown(id));
-            unawaited(
-              PushService.instance.showOsNotification(
-                title: displayTitle,
-                body: rawBody,
-                isUrgent: true,
-              ),
-            );
-          } else if (!shownOsWarnIds.contains(id)) {
-            // Historical warning from an earlier session/before app update:
-            // record it so it never triggers an OS alert on future syncs.
-            shownOsWarnIds.add(id);
-            unawaited(_localStore.markOsWarnShown(id));
-          }
-        }
         changed = true;
       }
       if (changed) {
@@ -3005,42 +3281,11 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
 
-    // Password protection rollout: an existing account that never set a
-    // password is forced back to the login screen where a password must be
-    // chosen before entering. Skips the freshly-created seed rows below by
-    // checking the server's own flag.
-    if (!(row['has_password'] as bool? ?? true)) {
-      debugPrint('StudentHub: account has no password. Forcing set-password login.');
-      unawaited(
-        logout(
-          reason:
-              'Set a password to secure your account. It will be asked when you log in from a new device.',
-        ),
-      );
-      return true;
-    }
-
     if (serverActiveDeviceId.isNotEmpty && serverActiveDeviceId != currentDeviceId) {
       if (_syncedDeviceId != null &&
           _syncedDeviceId == currentDeviceId &&
           _kickedForDeviceId != serverActiveDeviceId) {
-        _kickedForDeviceId = serverActiveDeviceId;
-        debugPrint('StudentHub: Active device rotated to $serverActiveDeviceId. Signing out this device smoothly.');
-        _notifications.insert(
-          0,
-          NotificationModel(
-            id: 'notif_dev_${DateTime.now().microsecondsSinceEpoch}',
-            title: 'Logged in on Another Device',
-            body: 'Your account is now active on another device. For single-device security, this device was signed out.',
-            category: NotificationCategory.personal,
-            timestamp: DateTime.now(),
-          ),
-        );
-        unawaited(logout(
-          reason: 'Your account is currently active on another device.',
-          keepAsLastKnown: false,
-          fromAnotherDevice: true,
-        ));
+        unawaited(handleRemoteDeviceKick(serverActiveDeviceId));
         return true;
       } else {
         try {

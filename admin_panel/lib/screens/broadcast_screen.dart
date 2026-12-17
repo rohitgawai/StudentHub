@@ -173,8 +173,28 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
         fillColor: AdminTheme.bgDark,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      items: ['ALL', 'CSE', 'ECE', 'MECH', 'CIVIL', 'IT'].map((b) {
-        return DropdownMenuItem(value: b, child: Text(b == 'ALL' ? 'All Departments' : b));
+      items: const [
+        'ALL',
+        'Agricultural Engineering',
+        'Artificial Intelligence and Data Science',
+        'Basic Sciences and Humanities',
+        'Civil Engineering',
+        'Computer Science and Design',
+        'Computer Science and Engineering',
+        'Electrical Engineering',
+        'Electronics and Computer Engineering',
+        'Electronics and Telecommunication Engineering',
+        'Mechanical Engineering',
+        'Mechatronics Engineering',
+        'Plastic and Polymer Engineering',
+      ].map((b) {
+        return DropdownMenuItem(
+          value: b,
+          child: Text(
+            b == 'ALL' ? 'All Departments' : b,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
       }).toList(),
       onChanged: (val) {
         if (val != null) setState(() => _selectedBranch = val);
