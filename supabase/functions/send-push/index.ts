@@ -64,6 +64,7 @@ interface RequestPayload {
   registrant_name?: string
   recipient_user_id?: string
   recipient_user_ids?: string[]
+  target_device_id?: string
   exclude_user_id?: string
   skip_sender_device?: boolean
   target_branch?: string
@@ -147,6 +148,7 @@ Deno.serve(async (req: Request) => {
     registrant_name,
     recipient_user_id,
     recipient_user_ids,
+    target_device_id,
     exclude_user_id,
     skip_sender_device,
     target_branch,
@@ -206,6 +208,13 @@ Deno.serve(async (req: Request) => {
   const targets = (devices ?? [])
     .filter((d: DeviceTokenRow) => {
       if (recipientSet.size > 0) return recipientSet.has(String(d.user_id ?? ''))
+      if (recipient_user_id && target_device_id) {
+        return (
+          String(d.user_id ?? '') === recipient_user_id ||
+          String(d.device_id ?? '') === target_device_id
+        )
+      }
+      if (target_device_id) return String(d.device_id ?? '') === target_device_id
       return recipient_user_id ? String(d.user_id ?? '') === recipient_user_id : true
     })
     .filter((d: DeviceTokenRow) => {
@@ -234,7 +243,13 @@ Deno.serve(async (req: Request) => {
     .map((d: DeviceTokenRow) => String(d.token))
     .filter((t: string) => t.length > 0)
 
-  if ((type === 'announcement' || type === 'app_update') && author_id === 'admin_official') {
+  const isTargetedMessage =
+    type === 'direct_message' ||
+    Boolean(recipient_user_id) ||
+    recipientSet.size > 0 ||
+    Boolean(target_device_id)
+
+  if (!isTargetedMessage && (type === 'announcement' || type === 'app_update') && author_id === 'admin_official') {
     const branchName =
       target_branch && target_branch !== 'ALL'
         ? (BRANCH_MAP[String(target_branch)] ?? String(target_branch))

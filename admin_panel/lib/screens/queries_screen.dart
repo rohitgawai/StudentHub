@@ -46,6 +46,8 @@ class _QueriesScreenState extends State<QueriesScreen> {
     AdminUserModel? preselectedUser,
     String? queryId,
     String? prefillEmail,
+    String? targetDeviceId,
+    String? targetUserId,
   }) {
     AdminUserModel? targetUser = preselectedUser;
     if (targetUser == null && prefillEmail != null && prefillEmail.isNotEmpty) {
@@ -209,7 +211,9 @@ class _QueriesScreenState extends State<QueriesScreen> {
                     : const Icon(Icons.send_rounded, size: 16),
                 label: const Text('Send In-App + Push'),
                 onPressed: isSending ||
-                        targetUser == null ||
+                        (targetUser == null &&
+                            (targetUserId ?? '').isEmpty &&
+                            (targetDeviceId ?? '').isEmpty) ||
                         titleCtrl.text.trim().isEmpty ||
                         bodyCtrl.text.trim().isEmpty
                     ? null
@@ -217,15 +221,17 @@ class _QueriesScreenState extends State<QueriesScreen> {
                         setDialogState(() => isSending = true);
                         bool ok = true;
                         if (queryId != null) {
-                          await service.replyToSupportQuery(
+                          ok = await service.replyToSupportQuery(
                             queryId: queryId,
-                            userId: targetUser!.id,
+                            userId: targetUser?.id ?? targetUserId,
+                            targetDeviceId: targetDeviceId,
                             title: titleCtrl.text.trim(),
                             body: bodyCtrl.text.trim(),
                           );
                         } else {
                           ok = await service.sendDirectUserMessage(
-                            userId: targetUser!.id,
+                            userId: targetUser?.id,
+                            targetDeviceId: targetDeviceId,
                             title: titleCtrl.text.trim(),
                             body: bodyCtrl.text.trim(),
                           );
@@ -236,8 +242,8 @@ class _QueriesScreenState extends State<QueriesScreen> {
                             SnackBar(
                               content: Text(
                                 ok
-                                    ? 'Message sent to ${targetUser!.fullName}'
-                                    : 'Failed to send message. Check console/network.',
+                                    ? 'Message sent to ${targetUser?.fullName ?? prefillEmail ?? 'user'}'
+                                    : 'No active user or device token found; saved reply only.',
                               ),
                               backgroundColor: ok ? Colors.green : AdminTheme.statusDanger,
                             ),
@@ -602,6 +608,8 @@ class _QueriesScreenState extends State<QueriesScreen> {
                                     service,
                                     queryId: id,
                                     prefillEmail: email,
+                                    targetDeviceId: q['device_id']?.toString(),
+                                    targetUserId: userId,
                                   ),
                                 ),
                                 OutlinedButton.icon(

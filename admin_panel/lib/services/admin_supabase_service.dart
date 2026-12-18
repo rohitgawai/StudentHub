@@ -868,25 +868,33 @@ class AdminSupabaseService extends ChangeNotifier {
     }
   }
 
-  /// Sends a direct in-app + OS push message to a specific user (same pipeline
-  /// as Broadcast Announcement, scoped to [userId]).
+  /// Sends a direct in-app + OS push message to a specific user/device
+  /// (never broadcast to all users).
   Future<bool> sendDirectUserMessage({
-    required String userId,
+    String? userId,
+    String? targetDeviceId,
     required String title,
     required String body,
   }) async {
+    final cleanUserId = (userId ?? '').trim();
+    final cleanDeviceId = (targetDeviceId ?? '').trim();
+    if (cleanUserId.isEmpty && cleanDeviceId.isEmpty) {
+      return false;
+    }
     try {
       final notifId = 'dm_${DateTime.now().millisecondsSinceEpoch}';
-      await _client.from('broadcasts').upsert({
-        'id': notifId,
-        'title': title,
-        'body': body,
-        'branch': 'USER:$userId',
-        'year': 'ALL',
-        'target_user_id': userId,
-        'author_name': 'Admin',
-        'created_at': DateTime.now().toUtc().toIso8601String(),
-      });
+      if (cleanUserId.isNotEmpty) {
+        await _client.from('broadcasts').upsert({
+          'id': notifId,
+          'title': title,
+          'body': body,
+          'branch': 'USER:$cleanUserId',
+          'year': 'ALL',
+          'target_user_id': cleanUserId,
+          'author_name': 'Admin',
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
 
       await http.post(
         Uri.parse(SupabaseConfig.pushFunctionUrl),
@@ -902,8 +910,9 @@ class AdminSupabaseService extends ChangeNotifier {
           'category': 'announcement',
           'author_id': 'admin_official',
           'device_id': 'admin_panel',
-          'type': 'announcement',
-          'recipient_user_id': userId,
+          'type': 'direct_message',
+          if (cleanUserId.isNotEmpty) 'recipient_user_id': cleanUserId,
+          if (cleanDeviceId.isNotEmpty) 'target_device_id': cleanDeviceId,
           'skip_sender_device': false,
         }),
       ).timeout(const Duration(seconds: 10));
@@ -914,22 +923,27 @@ class AdminSupabaseService extends ChangeNotifier {
     }
   }
 
-  Future<void> replyToSupportQuery({
+  Future<bool> replyToSupportQuery({
     required String queryId,
     String? userId,
+    String? targetDeviceId,
     required String title,
     required String body,
     bool markResolved = true,
   }) async {
-    if (userId != null && userId.isNotEmpty) {
-      await sendDirectUserMessage(userId: userId, title: title, body: body);
-    }
+    final sent = await sendDirectUserMessage(
+      userId: userId,
+      targetDeviceId: targetDeviceId,
+      title: title,
+      body: body,
+    );
     await _client.from('support_queries').update({
       'admin_reply': '$title: $body',
       'replied_at': DateTime.now().toUtc().toIso8601String(),
       if (markResolved) 'status': 'resolved',
     }).eq('id', queryId);
     await fetchSupportQueries();
+    return sent;
   }
 
   Future<void> updateSupportQueryStatus(String queryId, String status) async {

@@ -1512,12 +1512,14 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {
       // Best-effort profile enrichment.
     }
+    final deviceId = await LocalStoreService.instance.getDeviceId();
     await client.from('support_queries').insert({
       'query_type': 'forgot_password',
       'email': cleanEmail,
       'user_id': matchedUserId,
       'user_name': matchedName,
       'student_or_employee_id': matchedMitId,
+      'device_id': deviceId,
       'message': message.trim().isEmpty
           ? 'User requested password recovery assistance.'
           : message.trim(),
