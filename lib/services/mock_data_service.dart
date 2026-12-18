@@ -378,7 +378,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   bool get isPublishingPost => _publishingPostTitles.isNotEmpty;
   String? get publishingPostTitle =>
       _publishingPostTitles.isEmpty ? null : _publishingPostTitles.values.last;
-  int get pendingNewPostsCount => _pendingRemotePosts.length;
+  int get pendingNewPostsCount =>
+      _pendingRemotePosts.where((p) => !p.isEvent).length;
   int get pendingNewEventsCount =>
       _pendingRemotePosts.where((p) => p.isEvent).length;
 
@@ -402,12 +403,14 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(flushLocalSave());
   }
 
-  Future<void> syncNow() async {
+  Future<void> syncNow({bool bufferNewPosts = false}) async {
     if (_syncInFlight) return;
     _syncInFlight = true;
     try {
-      await _syncFromBackend();
-      _pendingRemotePosts.clear();
+      await _syncFromBackend(bufferNewPosts: bufferNewPosts);
+      if (!bufferNewPosts) {
+        _pendingRemotePosts.clear();
+      }
       _deduplicateNotifications();
       _invalidateDataCaches();
       notifyListeners();
@@ -2415,7 +2418,21 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                           !_hasUsableRemoteSource(post) &&
                           (_hasUsableRemoteSource(existing) ||
                               _hasDeviceOnlySources(existing));
-                      if (!downgrade) _posts[idx] = post;
+                      final isNewRepost =
+                          post.authorId != currentUser.id &&
+                          post.repostedAt != null &&
+                          (existing.repostedAt == null ||
+                              post.repostedAt!.isAfter(existing.repostedAt!)) &&
+                          matchesDepartment(post) &&
+                          matchesYear(post);
+                      if (!downgrade) {
+                        if (isNewRepost) {
+                          _pendingRemotePosts.removeWhere((p) => p.id == post.id);
+                          _pendingRemotePosts.insert(0, post);
+                        } else {
+                          _posts[idx] = post;
+                        }
+                      }
                     } else if (post.authorId == currentUser.id) {
                       if (!_publishingPostTitles.containsKey(post.id)) {
                         _posts.insert(0, post);

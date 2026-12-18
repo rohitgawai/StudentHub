@@ -446,7 +446,11 @@ class PushService {
         type != 'app_update') {
       return;
     }
-    unawaited(service.syncNow());
+    unawaited(
+      service.syncNow(
+        bufferNewPosts: type == 'new_post' || type == 'post_live',
+      ),
+    );
   }
 }
 
