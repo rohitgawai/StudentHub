@@ -184,9 +184,41 @@ Deno.serve(async (req: Request) => {
     return corsError('Internal error', 500)
   }
 
+  const isTargetedMessage =
+    type === 'direct_message' ||
+    Boolean(recipient_user_id) ||
+    (recipient_user_ids?.length ?? 0) > 0 ||
+    Boolean(target_device_id)
+
+  const normalizeDept = (dept: string): string => {
+    const cleaned = dept
+      .trim()
+      .toLowerCase()
+      .replace(/&/g, ' and ')
+      .replace(/\s+/g, ' ')
+    const mapped = BRANCH_MAP[dept.trim().toUpperCase()]
+    return mapped ? mapped.toLowerCase() : cleaned
+  }
+
+  const normalizeYear = (yr: string): string => {
+    const trimmed = yr.trim()
+    const mapped = YEAR_MAP[trimmed]
+    return (mapped ?? trimmed).toLowerCase().replace(/\s+/g, ' ')
+  }
+
+  const isAllBranch = (dept?: string): boolean => {
+    const n = (dept ?? '').trim().toLowerCase()
+    return !n || n === 'all' || n === 'all departments' || n === 'general' || n === 'campus'
+  }
+
+  const isAllYear = (yr?: string): boolean => {
+    const n = (yr ?? '').trim().toLowerCase()
+    return !n || n === 'all' || n === 'all academic years'
+  }
+
   let branchYearById: Map<string, { department: string; year: string }> | null = null
-  const wantBranch = target_branch && target_branch !== 'ALL'
-  const wantYear = target_year && target_year !== 'ALL'
+  const wantBranch = !isTargetedMessage && !isAllBranch(target_branch)
+  const wantYear = !isTargetedMessage && !isAllYear(target_year)
 
   if (wantBranch || wantYear) {
     const { data: profiles } = await supabase
@@ -222,12 +254,14 @@ Deno.serve(async (req: Request) => {
       const profile = branchYearById.get(String(d.user_id ?? ''))
       if (!profile) return false
       if (wantBranch) {
-        const branchName = BRANCH_MAP[String(target_branch)] ?? String(target_branch)
-        if (profile.department !== branchName) return false
+        if (normalizeDept(profile.department) !== normalizeDept(String(target_branch))) {
+          return false
+        }
       }
       if (wantYear) {
-        const yearName = YEAR_MAP[String(target_year)] ?? String(target_year)
-        if (profile.year !== yearName) return false
+        if (normalizeYear(profile.year) !== normalizeYear(String(target_year))) {
+          return false
+        }
       }
       return true
     })
@@ -237,17 +271,12 @@ Deno.serve(async (req: Request) => {
     .filter((d: DeviceTokenRow) => {
       if (skip_sender_device === false) return true
       const isSenderDevice = device_id && String(d.device_id ?? '') === device_id
-      const isAuthorUser = author_id && String(d.user_id ?? '') === author_id
+      const isAuthorUser =
+        !isTargetedMessage && author_id && String(d.user_id ?? '') === author_id
       return !isSenderDevice && !isAuthorUser
     })
     .map((d: DeviceTokenRow) => String(d.token))
     .filter((t: string) => t.length > 0)
-
-  const isTargetedMessage =
-    type === 'direct_message' ||
-    Boolean(recipient_user_id) ||
-    recipientSet.size > 0 ||
-    Boolean(target_device_id)
 
   if (!isTargetedMessage && (type === 'announcement' || type === 'app_update') && author_id === 'admin_official') {
     const branchName =

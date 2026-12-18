@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
+import '../widgets/app_toast.dart';
 
 /// One-click message composer: title + message, sent as push + in-app bell
 /// to every student registered / who filled the form for this post.
@@ -41,16 +42,10 @@ class _ComposeMessageScreenState extends State<ComposeMessageScreen> {
     final body = _bodyCtrl.text.trim();
 
     if (title.isEmpty || body.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter both a title and message body.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppToast.showWarning(context, 'Enter both title and message');
       return;
     }
 
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final service = Provider.of<MockDataService>(context, listen: false);
     final recipientCount = _getRecipientIds(service, widget.post).length;
@@ -64,25 +59,17 @@ class _ComposeMessageScreenState extends State<ComposeMessageScreen> {
         body: body,
       );
 
+      final msg =
+          'Sent to $recipientCount ${widget.post.isEvent ? 'registrants' : 'respondents'}';
+      final parentCtx = navigator.context;
       navigator.pop(true);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            '📨 Message sent to $recipientCount '
-            '${widget.post.isEvent ? 'registered students' : 'respondents'}.',
-          ),
-          backgroundColor: Colors.green,
-        ),
-      );
+      if (parentCtx.mounted) {
+        AppToast.showSuccess(parentCtx, msg);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _sending = false);
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text('Failed to send message: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppToast.showError(context, 'Failed to send message');
       }
     }
   }

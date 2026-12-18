@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../services/mock_data_service.dart';
 import '../widgets/app_image.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/post_card_skeleton.dart';
 import '../widgets/role_badge.dart';
 import 'department_feed_screen.dart';
 import 'post_detail_screen.dart';
@@ -21,6 +22,7 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   final ScrollController _scrollController = ScrollController();
+  bool _isRefreshing = false;
 
   static const List<Color> _deptPalette = [
     Color(0xFF2563EB), // Blue
@@ -57,8 +59,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Future<void> _handleRefresh(MockDataService dataService) async {
+    setState(() => _isRefreshing = true);
     final success = await dataService.refreshFeed();
     if (!mounted) return;
+    setState(() => _isRefreshing = false);
     if (success) {
       AppToast.showSuccess(context, 'Discover feed refreshed');
     } else {
@@ -303,7 +307,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return Scaffold(
       body: RefreshIndicator(
         onRefresh: () => _handleRefresh(dataService),
-        child: CustomScrollView(
+        child: (dataService.isLoading || _isRefreshing)
+            ? const FeedSkeleton()
+            : CustomScrollView(
           controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [

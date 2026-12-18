@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
+import 'app_toast.dart';
 import 'attachments_section_card.dart';
 import 'multi_image_picker_field.dart';
 import 'target_audience_card.dart';
@@ -53,14 +54,9 @@ class _CreateGalleryModalState extends State<CreateGalleryModal> {
     if (!_formKey.currentState!.validate()) return;
 
     if (selectedImages.length < _minImages) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '⚠️ Add at least $_minImages images (${selectedImages.length}/$_minImages added)',
-          ),
-          backgroundColor: Colors.orange.shade800,
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppToast.showWarning(
+        context,
+        'Add at least $_minImages images (${selectedImages.length}/$_minImages)',
       );
       return;
     }
@@ -87,12 +83,7 @@ class _CreateGalleryModalState extends State<CreateGalleryModal> {
 
     dataService.addPost(newPost);
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('📸 Gallery published to Campus Feed!'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    AppToast.showSuccess(context, 'Gallery published');
   }
 
   @override

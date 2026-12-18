@@ -76,17 +76,21 @@ class _EventsScreenState extends State<EventsScreen>
           (p) =>
               !dataService.isPostHidden(p.id) &&
               p.category == PostCategory.event &&
+              dataService.matchesDepartment(p) &&
               dataService.matchesYear(p),
         )
-        .toList();
+        .toList()
+      ..sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
     final workshopsOnly = dataService.posts
         .where(
           (p) =>
               !dataService.isPostHidden(p.id) &&
               p.category == PostCategory.workshop &&
+              dataService.matchesDepartment(p) &&
               dataService.matchesYear(p),
         )
-        .toList();
+        .toList()
+      ..sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
     final registeredEvents = dataService.posts
         .where(
           (e) =>
@@ -94,7 +98,8 @@ class _EventsScreenState extends State<EventsScreen>
               e.isEvent &&
               user.registeredEventIds.contains(e.id),
         )
-        .toList();
+        .toList()
+      ..sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
 
     final savedIds = user.savedPostIds.toSet();
     final registeredIds = user.registeredEventIds.toSet();

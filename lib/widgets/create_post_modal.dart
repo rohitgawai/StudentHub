@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/form_models.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
+import 'app_toast.dart';
 import 'attachments_section_card.dart';
 import 'custom_dropdown.dart';
 import 'target_audience_card.dart';
@@ -83,12 +84,7 @@ class _CreatePostModalState extends State<CreatePostModal> {
 
     dataService.addPost(newPost);
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('🎉 Post published to Campus Feed!'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    AppToast.showSuccess(context, 'Post published');
   }
 
   @override

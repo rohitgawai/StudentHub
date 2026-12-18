@@ -65,6 +65,7 @@ class PostModel {
   final String authorId;
   final String? authorAvatarUrl;
   final DateTime timestamp;
+  final DateTime? repostedAt;
   final String? imageUrl;
   final String? originalImageUrl;
   final List<String> imageUrls; // gallery posts: 3-6 images
@@ -105,6 +106,7 @@ class PostModel {
     required this.authorId,
     this.authorAvatarUrl,
     required this.timestamp,
+    this.repostedAt,
     this.imageUrl,
     this.originalImageUrl,
     this.imageUrls = const [],
@@ -131,6 +133,7 @@ class PostModel {
   });
 
   bool get isEvent => category == PostCategory.event || category == PostCategory.workshop;
+  DateTime get feedTimestamp => repostedAt ?? timestamp;
   int get currentRegistrations => registeredUserIds.length;
   bool get isRegistrationFull => maxParticipants != null && currentRegistrations >= maxParticipants!;
   int get effectiveViewCount =>
@@ -149,6 +152,8 @@ class PostModel {
     String? authorId,
     String? authorAvatarUrl,
     DateTime? timestamp,
+    DateTime? repostedAt,
+    bool clearRepostedAt = false,
     String? imageUrl,
     String? originalImageUrl,
     List<String>? imageUrls,
@@ -185,6 +190,7 @@ class PostModel {
       authorId: authorId ?? this.authorId,
       authorAvatarUrl: authorAvatarUrl ?? this.authorAvatarUrl,
       timestamp: timestamp ?? this.timestamp,
+      repostedAt: clearRepostedAt ? null : (repostedAt ?? this.repostedAt),
       imageUrl: imageUrl ?? this.imageUrl,
       originalImageUrl: originalImageUrl ?? this.originalImageUrl,
       imageUrls: imageUrls ?? this.imageUrls,

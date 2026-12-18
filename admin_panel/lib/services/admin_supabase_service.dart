@@ -678,6 +678,8 @@ class AdminSupabaseService extends ChangeNotifier {
             'id': notifId,
             'title': title,
             'body': body,
+            'branch': targetBranch ?? 'ALL',
+            'year': targetYear ?? 'ALL',
             'category': 'announcement',
             'created_at': DateTime.now().toUtc().toIso8601String(),
           },

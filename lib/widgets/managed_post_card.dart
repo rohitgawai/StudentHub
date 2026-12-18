@@ -24,6 +24,7 @@ class ManagedPostCard extends StatelessWidget {
   final VoidCallback? onToggleCongratulate;
   final VoidCallback? onToggleLike;
   final VoidCallback? onTap;
+  final VoidCallback? onRepost;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback? onViewRegistrants;
@@ -43,6 +44,7 @@ class ManagedPostCard extends StatelessWidget {
     this.onToggleCongratulate,
     this.onToggleLike,
     this.onTap,
+    this.onRepost,
     required this.onEdit,
     required this.onDelete,
     this.onViewRegistrants,
@@ -272,8 +274,14 @@ class ManagedPostCard extends StatelessWidget {
               // Integrated Card Footer Actions
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                child: Row(
-                  children: [
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
                     if (onViewRegistrants != null)
                       TextButton.icon(
                         style: TextButton.styleFrom(
@@ -334,43 +342,86 @@ class ManagedPostCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                    const Spacer(),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: isDark
-                            ? const Color(0xFF60A5FA)
-                            : Colors.blue.shade700,
-                        visualDensity: VisualDensity.compact,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (onRepost != null) ...[
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: isDark
+                                    ? const Color(0xFF34D399)
+                                    : Colors.teal.shade700,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: onRepost,
+                              icon: const Icon(Icons.repeat_rounded, size: 15),
+                              label: const Text(
+                                'Repost',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                          ],
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: isDark
+                                  ? const Color(0xFF60A5FA)
+                                  : Colors.blue.shade700,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: onEdit,
+                            icon: const Icon(Icons.edit_outlined, size: 15),
+                            label: const Text(
+                              'Edit',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: isDark
+                                  ? const Color(0xFFF87171)
+                                  : Colors.red.shade600,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: onDelete,
+                            icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                            label: const Text(
+                              'Delete',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text(
-                        'Edit',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: isDark
-                            ? const Color(0xFFF87171)
-                            : Colors.red.shade600,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                      label: const Text(
-                        'Delete',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],

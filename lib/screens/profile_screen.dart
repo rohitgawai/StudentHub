@@ -10,6 +10,7 @@ import '../widgets/role_request_modal.dart';
 import '../widgets/profile_avatar_zoom_dialog.dart';
 import '../widgets/edit_profile_modal.dart';
 import '../widgets/app_image.dart';
+import '../widgets/app_toast.dart';
 import 'dashboards/admin_dashboard_screen.dart';
 import 'role_application_status_screen.dart';
 import 'dashboards/faculty_dashboard_screen.dart';
@@ -180,15 +181,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 onChanged: (UserRole? newRole) {
                                   if (newRole != null) {
                                     dataService.switchActiveRole(newRole);
-                                    ScaffoldMessenger.of(
+                                    AppToast.showInfo(
                                       context,
-                                    ).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Switched view perspective to ${newRole.displayName}',
-                                        ),
-                                        duration: const Duration(seconds: 1),
-                                      ),
+                                      'Switched to ${newRole.displayName}',
                                     );
                                   }
                                 },
@@ -829,18 +824,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                           );
                           if (dialogCtx.mounted) Navigator.pop(dialogCtx);
                           if (!context.mounted) return;
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  '✅ Password reset successfully! '
-                                  'You can now log in with your new password.',
-                                ),
-                                backgroundColor: Colors.green,
-                                duration: Duration(seconds: 4),
-                              ),
-                            );
+                          AppToast.showSuccess(
+                            context,
+                            'Password reset successfully',
+                          );
                         } on PasswordRequiredException {
                           try {
                             await dataService.setPasswordForLogin(
@@ -851,18 +838,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                             );
                             if (dialogCtx.mounted) Navigator.pop(dialogCtx);
                             if (!context.mounted) return;
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    '✅ Password set successfully! '
-                                    'You can now log in with your new password.',
-                                  ),
-                                  backgroundColor: Colors.green,
-                                  duration: Duration(seconds: 4),
-                                ),
-                              );
+                            AppToast.showSuccess(
+                              context,
+                              'Password set successfully',
+                            );
                           } catch (err) {
                             setDialogState(() {
                               isResetting = false;
@@ -941,12 +920,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                       dataService.setShowAllYearsFeed(false);
                       setDialogState(() {});
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Feed filtered to $effectiveYear only.'),
-                          backgroundColor: const Color(0xFF312E81),
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      AppToast.showInfo(
+                        context,
+                        'Feed filtered to $effectiveYear only',
                       );
                     },
                     child: Container(
@@ -1014,12 +990,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                       dataService.setShowAllYearsFeed(true);
                       setDialogState(() {});
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Feed set to All Academic Years.'),
-                          backgroundColor: Color(0xFF312E81),
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      AppToast.showInfo(
+                        context,
+                        'Feed set to All Academic Years',
                       );
                     },
                     child: Container(

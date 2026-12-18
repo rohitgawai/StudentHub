@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/role_request_model.dart';
-import '../../models/user_model.dart';
 import '../../services/mock_data_service.dart';
+import '../../widgets/app_toast.dart';
 import '../../widgets/role_badge.dart';
 
 class AdminDashboardScreen extends StatelessWidget {
@@ -145,9 +145,7 @@ class AdminDashboardScreen extends StatelessWidget {
                       label: const Text('Reject'),
                       onPressed: () {
                         dataService.updateRoleRequestStatus(req.id, RoleRequestStatus.rejected, 'Incomplete details');
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Rejected ${req.userName}\'s request.')),
-                        );
+                        AppToast.showInfo(context, 'Rejected ${req.userName}\'s request');
                       },
                     ),
                     const SizedBox(width: 8),
@@ -160,12 +158,7 @@ class AdminDashboardScreen extends StatelessWidget {
                       label: const Text('Approve Role'),
                       onPressed: () {
                         dataService.updateRoleRequestStatus(req.id, RoleRequestStatus.approved, 'Approved by Admin');
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Approved ${req.requestedRole.displayName} status for ${req.userName}!'),
-                            backgroundColor: Colors.green,
-                          ),
-                        );
+                        AppToast.showSuccess(context, 'Approved ${req.userName}');
                       },
                     ),
                   ],
@@ -196,15 +189,11 @@ class AdminDashboardScreen extends StatelessWidget {
               onPressed: () async {
                 final deleted = await dataService.deletePost(p.id);
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      deleted
-                          ? 'Post deleted by Admin moderation.'
-                          : '⚠️ Could not delete: only the author can delete a post.',
-                    ),
-                  ),
-                );
+                if (deleted) {
+                  AppToast.showSuccess(context, 'Post deleted');
+                } else {
+                  AppToast.showError(context, 'Only the author can delete this post');
+                }
               },
             ),
           ),

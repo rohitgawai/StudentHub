@@ -15,6 +15,7 @@ import '../utils/external_links.dart';
 import 'role_badge.dart';
 import 'pdf_viewer_modal.dart';
 import 'app_image.dart';
+import 'app_toast.dart';
 import 'gallery_viewer_modal.dart';
 import 'post_image_zoom_modal.dart';
 import 'cancel_registration_dialog.dart';
@@ -294,7 +295,11 @@ class _PostCardState extends State<PostCard> {
 
   void _showPostOptionsSheet(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isHidden = context.read<MockDataService>().isPostHidden(widget.post.id);
+    final dataService = context.read<MockDataService>();
+    final isHidden = dataService.isPostHidden(widget.post.id);
+    final isAuthor =
+        widget.post.authorId.isNotEmpty &&
+        widget.post.authorId == dataService.currentUser.id;
 
     showModalBottomSheet<void>(
       context: context,
@@ -318,6 +323,28 @@ class _PostCardState extends State<PostCard> {
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
+                if (isAuthor)
+                  ListTile(
+                    leading: Icon(
+                      Icons.repeat_rounded,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                    title: const Text(
+                      'Repost',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                    subtitle: const Text(
+                      'Bring this post back to the top of the feed',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onTap: () async {
+                      Navigator.of(sheetCtx).pop();
+                      final ok = await dataService.repostPost(widget.post.id);
+                      if (ok && context.mounted) {
+                        AppToast.showSuccess(context, 'Reposted to top of feed');
+                      }
+                    },
+                  ),
                 if (_isEvent)
                   ListTile(
                     leading: Icon(
@@ -637,14 +664,59 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                       ],
                                     ),
                                     const SizedBox(height: 2),
-                                    Text(
-                                      '${post.department} • ${_formatTimestamp(post.timestamp)}',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                        fontWeight: FontWeight.w400,
-                                        height: 1.2,
-                                      ),
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            '${post.department} • ${_formatTimestamp(post.timestamp)}',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                              fontWeight: FontWeight.w400,
+                                              height: 1.2,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (post.repostedAt != null) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFEFF6FF),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.repeat_rounded,
+                                                  size: 11,
+                                                  color: isDark
+                                                      ? const Color(0xFF93C5FD)
+                                                      : const Color(0xFF2563EB),
+                                                ),
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  'Reposted',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isDark
+                                                        ? const Color(0xFF93C5FD)
+                                                        : const Color(0xFF2563EB),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -758,39 +830,6 @@ ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post
                                                   height: double.infinity,
                                                   width: double.infinity,
                                                   fit: BoxFit.cover,
-                                                ),
-                                                Positioned(
-                                                  right: 10,
-                                                  bottom: 10,
-                                                  child: Container(
-                                                    padding: const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4,
-                                                    ),
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.black.withValues(alpha: 0.55),
-                                                      borderRadius: BorderRadius.circular(12),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize: MainAxisSize.min,
-                                                      children: const [
-                                                        Icon(
-                                                          Icons.zoom_in_rounded,
-                                                          size: 13,
-                                                          color: Colors.white,
-                                                        ),
-                                                        SizedBox(width: 4),
-                                                        Text(
-                                                          'Zoom',
-                                                          style: TextStyle(
-                                                            color: Colors.white,
-                                                            fontSize: 10.5,
-                                                            fontWeight: FontWeight.w600,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
                                                 ),
                                               ],
                                             ),
@@ -1898,6 +1937,39 @@ class _GalleryCarouselState extends State<_GalleryCarousel> {
                   ),
                 ),
               ),
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.zoom_in_rounded,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'Zoom',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

@@ -4,6 +4,7 @@ import '../models/post_model.dart';
 import '../screens/registrants_screen.dart';
 import '../screens/registration_stats_screen.dart';
 import '../services/mock_data_service.dart';
+import 'app_toast.dart';
 import 'create_event_modal.dart';
 import 'create_gallery_modal.dart';
 import 'create_post_modal.dart';
@@ -108,16 +109,11 @@ class _CreatorDashboardViewState extends State<CreatorDashboardView>
 
     final deleted = await dataService.deletePost(post.id);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          deleted
-              ? 'Post deleted successfully.'
-              : 'Could not delete: only the author can delete a post.',
-        ),
-        backgroundColor: deleted ? Colors.green : Colors.red,
-      ),
-    );
+    if (deleted) {
+      AppToast.showSuccess(context, 'Post deleted');
+    } else {
+      AppToast.showError(context, 'Only the author can delete this post');
+    }
   }
 
   void _openCreateDialog(Widget modal) {
@@ -547,6 +543,14 @@ class _CreatorDashboardViewState extends State<CreatorDashboardView>
             isLiked: user.likedPostIds.contains(post.id),
             isCongratulated: user.congratulatedPostIds.contains(post.id),
             currentUserId: user.id,
+            onRepost: post.isEvent
+                ? null
+                : () async {
+                    final ok = await dataService.repostPost(post.id);
+                    if (ok && context.mounted) {
+                      AppToast.showSuccess(context, 'Reposted to top of feed');
+                    }
+                  },
             onEdit: () => _showEditDialog(context, post),
             onDelete: () => _confirmDelete(context, dataService, post),
             onViewRegistrants: post.isEvent

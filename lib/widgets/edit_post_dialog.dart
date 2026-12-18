@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
+import 'app_toast.dart';
 import 'custom_dropdown.dart';
 
 /// Shared edit dialog for the Host & Faculty dashboards: title, description,
@@ -74,12 +75,7 @@ class _EditPostDialogState extends State<EditPostDialog> {
     );
     dataService.updatePost(updated);
     Navigator.of(context).pop(updated);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('✅ Post updated successfully!'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    AppToast.showSuccess(context, 'Post updated');
   }
 
   @override

@@ -4,6 +4,7 @@ import '../models/form_models.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
 import '../utils/date_formatter.dart';
+import 'app_toast.dart';
 import 'attachments_section_card.dart';
 import 'target_audience_card.dart';
 
@@ -119,12 +120,7 @@ class _CreateEventModalState extends State<CreateEventModal> {
 
     dataService.addPost(newEvent);
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('🚀 Event published to Campus Feed & Events Hub!'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    AppToast.showSuccess(context, 'Event published');
   }
 
   Future<DateTime?> _pickEventDateTime({

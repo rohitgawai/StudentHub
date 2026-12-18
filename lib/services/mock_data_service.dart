@@ -387,10 +387,14 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   void flushPendingPosts() {
     if (_pendingRemotePosts.isEmpty) return;
     for (final p in _pendingRemotePosts.reversed) {
-      if (!_posts.any((existing) => existing.id == p.id)) {
+      final existingIdx = _posts.indexWhere((existing) => existing.id == p.id);
+      if (existingIdx != -1) {
+        _posts[existingIdx] = p;
+      } else {
         _posts.insert(0, p);
       }
     }
+    _posts.sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
     _pendingRemotePosts.clear();
     _invalidateDataCaches();
     notifyListeners();
@@ -2349,8 +2353,13 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                 final id = payload['id']?.toString() ?? '';
                 final title = payload['title']?.toString() ?? '';
                 final body = payload['body']?.toString() ?? '';
+                final branch = payload['branch']?.toString() ?? 'ALL';
+                final year = payload['year']?.toString() ?? 'ALL';
                 final targetUserId = payload['target_user_id']?.toString() ?? '';
                 if (targetUserId.isNotEmpty && targetUserId != currentUser.id) {
+                  return;
+                }
+                if (!_matchesBroadcastAudience(branch: branch, year: year)) {
                   return;
                 }
                 if (id.isNotEmpty && title.isNotEmpty) {
@@ -2411,11 +2420,14 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
                       if (!_publishingPostTitles.containsKey(post.id)) {
                         _posts.insert(0, post);
                       }
-                    } else if (!_pendingRemotePosts.any(
-                      (p) => p.id == post.id,
-                    )) {
-                      _pendingRemotePosts.insert(0, post);
+                    } else if (matchesDepartment(post) && matchesYear(post)) {
+                      if (!_pendingRemotePosts.any((p) => p.id == post.id)) {
+                        _pendingRemotePosts.insert(0, post);
+                      }
+                    } else {
+                      _posts.insert(0, post);
                     }
+                    _posts.sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
                     _invalidateDataCaches();
                     notifyListeners();
                     _scheduleLocalSave();
@@ -2569,6 +2581,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
 
         _serverKnownIds.add(post.id);
         final idx = _posts.indexWhere((p) => p.id == post.id);
+        final prevRegCount = idx != -1 ? _posts[idx].registeredUserIds.length : 0;
         if (idx != -1) {
           final existing = _posts[idx];
           // A row with no real, resolvable URLs (device-only refs or the
@@ -2580,23 +2593,45 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
               !_hasUsableRemoteSource(post) &&
               (_hasUsableRemoteSource(existing) ||
                   _hasDeviceOnlySources(existing));
-          if (!downgrade) _posts[idx] = post;
+          final isNewRepost =
+              post.authorId != currentUser.id &&
+              post.repostedAt != null &&
+              (existing.repostedAt == null ||
+                  post.repostedAt!.isAfter(existing.repostedAt!)) &&
+              matchesDepartment(post) &&
+              matchesYear(post);
+          if (!downgrade) {
+            if (isNewRepost) {
+              _pendingRemotePosts.removeWhere((p) => p.id == post.id);
+              _pendingRemotePosts.insert(0, post);
+            } else {
+              _posts[idx] = post;
+            }
+          }
         } else if (post.authorId == currentUser.id) {
           if (!_publishingPostTitles.containsKey(post.id)) {
             _posts.insert(0, post);
           }
-        } else if (!_pendingRemotePosts.any((p) => p.id == post.id)) {
-          _pendingRemotePosts.insert(0, post);
+        } else if (matchesDepartment(post) && matchesYear(post)) {
+          if (!_pendingRemotePosts.any((p) => p.id == post.id)) {
+            _pendingRemotePosts.insert(0, post);
+          }
+        } else {
+          _posts.insert(0, post);
         }
+        _posts.sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
 
-        // Respect the "notifications cleared" marker exactly like the sync
-        // path: a late-arriving row for an old post must not re-populate the
-        // bell after the user cleared it.
+        // Respect the "notifications cleared" marker and audience targeting:
+        // only INSERT events matching the user's department & year create a bell item.
         final cleared =
             _notificationsCleared &&
             _notificationsClearedAt != null &&
             post.timestamp.isBefore(_notificationsClearedAt!);
-        if (!cleared && !_notifications.any((n) => n.relatedPostId == post.id)) {
+        if (eventType == PostgresChangeEvent.insert &&
+            !cleared &&
+            matchesDepartment(post) &&
+            matchesYear(post) &&
+            !_notifications.any((n) => n.relatedPostId == post.id)) {
           _notifications.insert(
             0,
             _postNotification(
@@ -2604,6 +2639,11 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
               publishedByMe: post.authorId == currentUser.id,
             ),
           );
+        }
+        if (post.authorId == currentUser.id &&
+            post.isEvent &&
+            post.registeredUserIds.length > prevRegCount) {
+          _addHostRegistrationCountNotification(post);
         }
 
         _invalidateDataCaches();
@@ -2811,7 +2851,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             )
             .toList();
 
-        // In-app notification for every post synced from server if not already present or cleared.
+        // In-app notification for posts matching user's department & year.
         for (final post in fetched) {
           if (_notificationsCleared &&
               _notificationsClearedAt != null &&
@@ -2819,6 +2859,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             continue;
           }
           if (_dismissedNotificationIds.contains(post.id)) {
+            continue;
+          }
+          if (!matchesDepartment(post) || !matchesYear(post)) {
             continue;
           }
           if (!_notifications.any((n) => n.relatedPostId == post.id)) {
@@ -2831,14 +2874,50 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             );
             changed = true;
           }
+          if (post.authorId == currentUser.id &&
+              post.isEvent &&
+              post.registeredUserIds.isNotEmpty) {
+            if (_addHostRegistrationCountNotification(post)) {
+              changed = true;
+            }
+          }
         }
         if (bufferNewPosts) {
-          final existingIds = _posts.map((p) => p.id).toSet();
-          final updatedExisting = fetched
-              .where((p) => existingIds.contains(p.id))
-              .toList();
-          final bufferedForPill = newRemote
-              .where((p) => p.authorId != currentUser.id)
+          final localById = {for (final p in _posts) p.id: p};
+          final updatedExisting = <PostModel>[];
+          final repostedForPill = <PostModel>[];
+          for (final p in fetched) {
+            final local = localById[p.id];
+            if (local == null) continue;
+            final isNewRepost =
+                p.authorId != currentUser.id &&
+                p.repostedAt != null &&
+                (local.repostedAt == null ||
+                    p.repostedAt!.isAfter(local.repostedAt!)) &&
+                matchesDepartment(p) &&
+                matchesYear(p);
+            if (isNewRepost) {
+              updatedExisting.add(local);
+              repostedForPill.add(p);
+            } else {
+              updatedExisting.add(p);
+            }
+          }
+          final bufferedForPill = [
+            ...newRemote.where(
+              (p) =>
+                  p.authorId != currentUser.id &&
+                  matchesDepartment(p) &&
+                  matchesYear(p),
+            ),
+            ...repostedForPill,
+          ];
+          final nonFeedNew = newRemote
+              .where(
+                (p) =>
+                    p.authorId != currentUser.id &&
+                    (!matchesDepartment(p) || !matchesYear(p)),
+              )
               .toList();
           final ownNew = newRemote
               .where(
@@ -2850,10 +2929,11 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           if (bufferedForPill.isNotEmpty) {
             _pendingRemotePosts.insertAll(0, bufferedForPill);
           }
-          _posts = [...localOnly, ...ownNew, ...updatedExisting];
+          _posts = [...localOnly, ...ownNew, ...nonFeedNew, ...updatedExisting];
         } else {
           _posts = [...localOnly, ...fetched];
         }
+        _posts.sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
         for (final post in localOnly) {
           _persistPost(post);
         }
@@ -2943,6 +3023,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         final id = row['id']?.toString();
         if (id == null || id.isEmpty) continue;
         final branch = row['branch']?.toString() ?? 'ALL';
+        final year = row['year']?.toString() ?? 'ALL';
         final targetUserIdCol = row['target_user_id']?.toString() ?? '';
         if (targetUserIdCol.isNotEmpty && targetUserIdCol != currentUser.id) {
           continue;
@@ -2952,6 +3033,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           if (targetUserId.isNotEmpty && targetUserId != currentUser.id) {
             continue;
           }
+        } else if (!_matchesBroadcastAudience(branch: branch, year: year)) {
+          continue;
         }
         final title = row['title']?.toString() ?? '';
         if (title.isEmpty) continue;
@@ -3916,6 +3999,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       authorId: authorId,
       authorAvatarUrl: authorAvatar,
       timestamp: _parseDate(row['created_at']) ?? DateTime.now(),
+      repostedAt: _parseDate(row['reposted_at']),
       imageUrl: (row['image_url'] is String && (row['image_url'] as String).trim().isNotEmpty)
           ? (row['image_url'] as String).trim()
           : null,
@@ -4067,6 +4151,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           )
           .toList(),
       'created_at': p.timestamp.toUtc().toIso8601String(),
+      'reposted_at': p.repostedAt?.toUtc().toIso8601String(),
     };
   }
 
@@ -4462,6 +4547,44 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(flushLocalSave());
   }
 
+  static const Map<String, String> _branchAliases = {
+    'agri': 'agricultural engineering',
+    'aids': 'artificial intelligence and data science',
+    'bsh': 'basic sciences and humanities',
+    'civil': 'civil engineering',
+    'csd': 'computer science and design',
+    'cse': 'computer science and engineering',
+    'ee': 'electrical engineering',
+    'ece': 'electronics and computer engineering',
+    'entc': 'electronics and telecommunication engineering',
+    'mech': 'mechanical engineering',
+    'mctr': 'mechatronics engineering',
+    'ppe': 'plastic and polymer engineering',
+  };
+
+  static const Map<String, String> _yearAliases = {
+    '1st year': 'first year',
+    '2nd year': 'second year',
+    '3rd year': 'third year',
+    '4th year': 'final year',
+  };
+
+  /// Normalizes a department string so minor formatting differences (e.g.
+  /// "&" vs "and", extra spaces, or branch codes like "CSE") compare equal.
+  static String normalizeDepartment(String dept) {
+    final cleaned = dept
+        .trim()
+        .toLowerCase()
+        .replaceAll('&', ' and ')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    return _branchAliases[cleaned] ?? cleaned;
+  }
+
+  static String _normalizeYear(String year) {
+    final cleaned = year.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    return _yearAliases[cleaned] ?? cleaned;
+  }
+
   /// Returns true when [dept] targets all departments rather than a specific one.
   static bool isAllDepartments(String dept) {
     final normalized = dept.trim().toLowerCase();
@@ -4470,6 +4593,53 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         normalized == 'all departments' ||
         normalized == 'general' ||
         normalized == 'campus';
+  }
+
+  static bool _isAllYearsValue(String? year) {
+    if (year == null) return true;
+    final normalized = year.trim().toLowerCase();
+    return normalized.isEmpty ||
+        normalized == 'all' ||
+        normalized == 'all academic years';
+  }
+
+  /// Determines whether [p] is targeted to [userDepartment] (defaults to
+  /// [currentUser.department]). Returns true for the author's own posts,
+  /// All Departments posts, or exact normalized department matches.
+  bool matchesDepartment(PostModel p, [String? userDepartment]) {
+    if (p.authorId.isNotEmpty && p.authorId == currentUser.id) {
+      return true;
+    }
+    if (isAllDepartments(p.department)) {
+      return true;
+    }
+    final uDept = userDepartment ?? currentUser.department;
+    if (isAllDepartments(uDept)) {
+      return true;
+    }
+    return normalizeDepartment(p.department) == normalizeDepartment(uDept);
+  }
+
+  bool _matchesBroadcastAudience({
+    required String branch,
+    required String year,
+  }) {
+    final branchOk =
+        isAllDepartments(branch) ||
+        isAllDepartments(currentUser.department) ||
+        normalizeDepartment(branch) ==
+            normalizeDepartment(currentUser.department);
+    if (!branchOk) return false;
+
+    if (_isAllYearsValue(year)) return true;
+    final uYear = currentUser.year.trim().toLowerCase();
+    if (uYear.isEmpty ||
+        uYear == 'all' ||
+        uYear == 'faculty' ||
+        uYear == 'n/a') {
+      return true;
+    }
+    return _normalizeYear(year) == _normalizeYear(currentUser.year);
   }
 
   /// Determines whether a post is targeted to the given user year (or the current
@@ -4492,11 +4662,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     final target = p.targetYear;
-    if (target == null ||
-        target.isEmpty ||
-        target == 'All' ||
-        target == 'ALL' ||
-        target == 'All Academic Years') {
+    if (_isAllYearsValue(target)) {
       return true;
     }
     final uYear = userYear ?? currentUser.year;
@@ -4506,20 +4672,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         uYear.toLowerCase() == 'n/a') {
       return true;
     }
-    return target.trim().toLowerCase() == uYear.trim().toLowerCase();
-  }
-
-  bool _matchesInterests(PostModel p, List<String> interests) {
-    if (interests.isEmpty) return false;
-    final text = '${p.title} ${p.description} ${p.category.displayName}'.toLowerCase();
-    for (final interest in interests) {
-      final query = interest.toLowerCase().replaceAll('&', ' ').replaceAll('/', ' ');
-      final words = query.split(' ').where((w) => w.trim().length > 2);
-      for (final w in words) {
-        if (text.contains(w)) return true;
-      }
-    }
-    return false;
+    return _normalizeYear(target!) == _normalizeYear(uYear);
   }
 
   List<PostModel> getPersonalizedFeed({
@@ -4532,7 +4685,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     // cached result, so rebuilds triggered by unrelated changes (or typing in
     // search bars) don't re-copy/re-sort the feed.
     final key =
-        '$savedOnly|$categoryFilter|$searchQuery|$excludeEvents|${currentUser.year}|${currentUser.interests.join(',')}|$_showAllYearsFeed|$_dataVersion';
+        '$savedOnly|$categoryFilter|$searchQuery|$excludeEvents|${currentUser.department}|${currentUser.year}|${activeRole.name}|$_showAllYearsFeed|$_dataVersion';
     final cached = _feedCacheValue;
     if (key == _feedCacheKey && cached != null) return cached;
 
@@ -4550,8 +4703,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           .toList();
     }
 
-    // Hard year filter step: exclude non-matching posts
-    list = list.where((p) => matchesYear(p)).toList();
+    // Hard department & year filter step: exclude non-matching posts
+    list = list
+        .where((p) => matchesDepartment(p) && matchesYear(p))
+        .toList();
 
     if (categoryFilter != null && categoryFilter != 'All') {
       list = list
@@ -4576,32 +4731,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           .toList();
     }
 
-    // Sort by priority logic (PRD Section 10):
-    // 1. Urgent posts
-    // 2. Pinned
-    // 3. Department match
-    // 4. User interest match boost
-    // 5. Timestamp
-    list.sort((a, b) {
-      if (a.isUrgent != b.isUrgent) return a.isUrgent ? -1 : 1;
-      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
-
-      final aDeptMatch = isAllDepartments(a.department) ||
-          a.department == currentUser.department;
-      final bDeptMatch = isAllDepartments(b.department) ||
-          b.department == currentUser.department;
-      if (aDeptMatch != bDeptMatch) return aDeptMatch ? -1 : 1;
-
-      if (currentUser.interests.isNotEmpty) {
-        final aInterestsMatch = _matchesInterests(a, currentUser.interests);
-        final bInterestsMatch = _matchesInterests(b, currentUser.interests);
-        if (aInterestsMatch != bInterestsMatch) {
-          return aInterestsMatch ? -1 : 1;
-        }
-      }
-
-      return b.timestamp.compareTo(a.timestamp);
-    });
+    // Pure social-media stack order: newest (or most recently reposted) first.
+    list.sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
 
     _feedCacheKey = key;
     _feedCacheValue = list;
@@ -5926,6 +6057,13 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
               'recipient_user_ids': recipientUserIds,
               'exclude_user_id': excludeUserId,
               'skip_sender_device': skipSenderDevice,
+              if (recipientUserId == null &&
+                  (recipientUserIds == null || recipientUserIds.isEmpty)) ...{
+                'target_branch':
+                    isAllDepartments(post.department) ? 'ALL' : post.department,
+                'target_year':
+                    _isAllYearsValue(post.targetYear) ? 'ALL' : post.targetYear,
+              },
             }),
           )
           .timeout(const Duration(seconds: 8));
@@ -5976,6 +6114,33 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(flushLocalSave());
   }
 
+  bool _addHostRegistrationCountNotification(PostModel post) {
+    if (post.authorId != currentUser.id || !post.isEvent) return false;
+    final count = post.registeredUserIds.length;
+    if (count <= 0) return false;
+    final notifId = 'notif_host_reg_${post.id}_$count';
+    if (_dismissedNotificationIds.contains(notifId) ||
+        _notifications.any((n) => n.id == notifId)) {
+      return false;
+    }
+    _notifications.removeWhere(
+      (n) => n.id.startsWith('notif_host_reg_${post.id}_'),
+    );
+    final label = count == 1 ? '1 person' : '$count people';
+    _notifications.insert(
+      0,
+      NotificationModel(
+        id: notifId,
+        title: '🎟️ New event registration',
+        body: '$label registered for "${post.title}"',
+        category: NotificationCategory.events,
+        timestamp: DateTime.now(),
+        relatedPostId: post.id,
+      ),
+    );
+    return true;
+  }
+
   Future<void> updateUserProfile({
     required String name,
     required String department,
@@ -6006,6 +6171,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
 
+    final prevDepartment = currentUser.department;
+    final prevYear = currentUser.year;
+
     currentUser = currentUser.copyWith(
       name: name.trim(),
       department: department,
@@ -6020,10 +6188,77 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           : currentUser.avatarUrl,
     );
 
+    if (normalizeDepartment(prevDepartment) != normalizeDepartment(department) ||
+        _normalizeYear(prevYear) != _normalizeYear(year)) {
+      _syncPostNotificationsForAudience();
+    }
+
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
     await _persistProfile();
+  }
+
+  /// Brings an author's existing post/event/gallery back to the top of the
+  /// chronological feed while preserving its original date, likes, saves, and
+  /// registrations — without firing any OS or in-app notifications.
+  Future<bool> repostPost(String postId) async {
+    final idx = _posts.indexWhere((p) => p.id == postId);
+    if (idx == -1) return false;
+    final post = _posts[idx];
+    if (post.authorId != currentUser.id) return false;
+
+    final now = DateTime.now().toUtc();
+    _posts[idx] = post.copyWith(repostedAt: now);
+    _posts.sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
+    _invalidateDataCaches();
+    notifyListeners();
+    _scheduleLocalSave();
+    unawaited(flushLocalSave());
+
+    final client = _client;
+    if (client != null && !_deviceOnlyPostIds.contains(postId)) {
+      try {
+        await client
+            .from('posts')
+            .update({'reposted_at': now.toIso8601String()})
+            .eq('id', postId)
+            .timeout(const Duration(seconds: 8));
+      } catch (e) {
+        debugPrint('StudentHub: repostPost remote update failed: $e');
+      }
+    }
+    return true;
+  }
+
+  void _syncPostNotificationsForAudience() {
+    final postsById = {for (final p in _posts) p.id: p};
+    _notifications.removeWhere((n) {
+      final pid = n.relatedPostId;
+      if (pid == null || pid.isEmpty || pid == 'app_update') return false;
+      final post = postsById[pid];
+      if (post == null) return false;
+      return !matchesDepartment(post) || !matchesYear(post);
+    });
+    for (final post in _posts) {
+      if (_notificationsCleared &&
+          _notificationsClearedAt != null &&
+          !post.timestamp.toUtc().isAfter(_notificationsClearedAt!.toUtc())) {
+        continue;
+      }
+      if (_dismissedNotificationIds.contains(post.id)) continue;
+      if (!matchesDepartment(post) || !matchesYear(post)) continue;
+      if (!_notifications.any((n) => n.relatedPostId == post.id)) {
+        _notifications.insert(
+          0,
+          _postNotification(
+            post,
+            publishedByMe: post.authorId == currentUser.id,
+          ),
+        );
+      }
+    }
+    _deduplicateNotifications();
   }
 
   Future<bool> refreshUserProfile() async {

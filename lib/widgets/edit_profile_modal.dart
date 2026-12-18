@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/mock_data_service.dart';
+import 'app_toast.dart';
 import 'custom_dropdown.dart';
 import 'mit_id_input_field.dart';
 
@@ -209,21 +210,14 @@ class _EditProfileModalState extends State<EditProfileModal> {
                         );
                         if (context.mounted) {
                           Navigator.of(context).pop();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('✅ Profile details updated successfully!'),
-                              backgroundColor: Colors.green,
-                            ),
+                          AppToast.showSuccess(
+                            context,
+                            'Profile details updated',
                           );
                         }
                       } catch (e) {
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('⚠️ $e'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
+                          AppToast.showError(context, '$e');
                         }
                       }
                     },

@@ -6,6 +6,7 @@ import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
 import '../utils/date_formatter.dart';
 import '../utils/form_export.dart';
+import '../widgets/app_toast.dart';
 import 'compose_message_screen.dart';
 import 'submission_detail_screen.dart';
 
@@ -34,12 +35,7 @@ class _RegistrantsScreenState extends State<RegistrantsScreen> {
   Future<void> _handleDirectDownload(ExportFormat format) async {
     final submissions = _service.submissionsForPost(widget.post.id);
     if (submissions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No registrations available to export.'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppToast.showWarning(context, 'No registrations to export');
       return;
     }
 
@@ -53,35 +49,10 @@ class _RegistrantsScreenState extends State<RegistrantsScreen> {
       );
 
       if (!mounted) return;
-      final fileName = saved.fileName;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '📥 Downloaded: $fileName\nSaved to Downloads folder',
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: const Color(0xFF059669),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 4),
-        ),
-      );
+      AppToast.showSuccess(context, 'Downloaded ${saved.fileName}');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Download error: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      AppToast.showError(context, 'Download failed');
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
@@ -599,12 +570,7 @@ class _RegistrantsScreenState extends State<RegistrantsScreen> {
                     ),
                     tooltip: 'Contact: ${s.mobileNumber}',
                     onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('📞 Contact: ${s.mobileNumber}'),
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
+                      AppToast.showInfo(context, 'Contact: ${s.mobileNumber}');
                     },
                   ),
                 Icon(

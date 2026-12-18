@@ -73,9 +73,11 @@ class _DepartmentFeedScreenState extends State<DepartmentFeedScreen> {
       if (dataService.isPostHidden(p.id) || p.isEvent || !dataService.matchesYear(p)) {
         return false;
       }
-      return p.department == widget.departmentName ||
+      return MockDataService.normalizeDepartment(p.department) ==
+              MockDataService.normalizeDepartment(widget.departmentName) ||
           MockDataService.isAllDepartments(p.department);
-    }).toList(growable: false);
+    }).toList()
+      ..sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
 
     final facultyCount = basePosts
         .where((p) => p.authorRole == UserRole.faculty)

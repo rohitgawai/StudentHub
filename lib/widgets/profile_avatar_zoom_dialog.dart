@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../services/device_file_service.dart';
 import '../services/mock_data_service.dart';
 import 'app_image.dart';
+import 'app_toast.dart';
 
 class ProfileAvatarZoomDialog extends StatefulWidget {
   final String avatarUrl;
@@ -36,12 +37,7 @@ class _ProfileAvatarZoomDialogState extends State<ProfileAvatarZoomDialog> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('⚠️ Could not open device gallery. Please try again.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppToast.showError(context, 'Could not open device gallery');
     }
   }
 
@@ -63,23 +59,13 @@ class _ProfileAvatarZoomDialogState extends State<ProfileAvatarZoomDialog> {
         currentAvatar = dataService.currentUser.avatarUrl;
         _isUpdating = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('📸 Profile picture updated successfully!'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      AppToast.showSuccess(context, 'Profile photo updated');
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isUpdating = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('⚠️ Failed to update profile picture: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppToast.showError(context, 'Failed to update profile photo');
     }
   }
 
@@ -102,23 +88,13 @@ class _ProfileAvatarZoomDialogState extends State<ProfileAvatarZoomDialog> {
         currentAvatar = '';
         _isUpdating = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile picture removed.'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppToast.showInfo(context, 'Profile photo removed');
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isUpdating = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('⚠️ Failed to remove profile picture: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppToast.showError(context, 'Failed to remove profile photo');
     }
   }
 
