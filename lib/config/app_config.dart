@@ -4,6 +4,28 @@ import '../models/post_model.dart';
 
 
 class AppConfig {
+  /// Base HTTPS URL for shareable post/event links and Android App Links.
+  /// Override at build time with --dart-define=SHARE_BASE_URL=https://...
+  static const String shareBaseUrl = String.fromEnvironment(
+    'SHARE_BASE_URL',
+    defaultValue: 'https://studenthub-campus.vercel.app',
+  );
+
+  /// Builds a shareable URL for a post, event, or gallery that opens directly
+  /// in the app on Android (via App Links) or renders a web preview in browsers.
+  static String postShareUrl(
+    String postId, {
+    bool isEvent = false,
+    bool isGallery = false,
+  }) {
+    final segment = isEvent
+        ? 'event'
+        : isGallery
+            ? 'gallery'
+            : 'post';
+    return '$shareBaseUrl/$segment/${Uri.encodeComponent(postId)}';
+  }
+
   String appName;
   String tagline;
   String collegeName;

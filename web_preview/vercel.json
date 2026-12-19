@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "cleanUrls": true,
+  "headers": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/post/:id", "destination": "/api/post?id=:id&type=post" },
+    { "source": "/event/:id", "destination": "/api/post?id=:id&type=event" },
+    { "source": "/gallery/:id", "destination": "/api/post?id=:id&type=gallery" }
+  ]
+}

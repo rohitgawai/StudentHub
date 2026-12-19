@@ -9,6 +9,7 @@ import 'models/user_model.dart';
 import 'services/mock_data_service.dart';
 import 'services/local_store_service.dart';
 import 'services/push_service.dart';
+import 'services/deep_link_service.dart';
 import 'services/analytics_service.dart';
 import 'services/update_service.dart';
 import 'theme/app_theme.dart';
@@ -62,6 +63,11 @@ Future<void> _initBackend(MockDataService dataService) async {
     await PushService.instance.init(dataService: dataService);
   } catch (e) {
     debugPrint('StudentHub: push init failed: $e');
+  }
+  try {
+    await DeepLinkService.instance.init();
+  } catch (e) {
+    debugPrint('StudentHub: deep link init failed: $e');
   }
   await AnalyticsService.instance.init();
   if (!dataService.isLoggedOut && dataService.currentUser.id.isNotEmpty) {

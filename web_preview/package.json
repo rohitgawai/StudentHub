@@ -1,0 +1,6 @@
+{
+  "name": "studenthub-campus-preview",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight web preview and Android App Links host for StudentHub shared posts and events"
+}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../config/app_config.dart';
 import '../models/post_model.dart';
 import '../services/mock_data_service.dart';
 import '../widgets/post_card.dart';
@@ -111,8 +112,13 @@ class PostDetailScreen extends StatelessWidget {
             tooltip: 'Share',
             icon: const Icon(Icons.share_outlined),
             onPressed: () {
+              final shareUrl = AppConfig.postShareUrl(
+                post.id,
+                isEvent: post.isEvent,
+                isGallery: post.category == PostCategory.gallery,
+              );
               Share.share(
-                'Check out this ${post.isEvent ? "event" : "post"} on StudentHub: "${post.title}"\n${post.description}',
+                'Check out this ${post.isEvent ? "event" : "post"} on StudentHub: "${post.title}"\n${post.description}\n\n📲 Open on StudentHub: $shareUrl',
                 subject: post.title,
               );
             },

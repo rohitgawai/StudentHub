@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.student_hub",
+      "sha256_cert_fingerprints": [
+        "D4:30:EB:56:B8:7A:23:F8:58:5A:DA:5A:0A:DA:78:0B:41:A7:7B:70:D2:98:C3:E1:12:75:EB:2D:B4:1B:BB:55"
+      ]
+    }
+  }
+]

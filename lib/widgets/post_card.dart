@@ -85,7 +85,11 @@ class _PostCardState extends State<PostCard> {
   bool get _isAchievement => widget.post.category == PostCategory.achievement;
 
   void _copyPostLink(BuildContext context) {
-    final link = 'https://studenthub.edu/post/${widget.post.id}';
+    final link = AppConfig.postShareUrl(
+      widget.post.id,
+      isEvent: _isEvent,
+      isGallery: _isGallery,
+    );
     Clipboard.setData(ClipboardData(text: link));
     _showActionFeedback(
       context,
@@ -439,6 +443,11 @@ class _PostCardState extends State<PostCard> {
 
   void _sharePostDynamic(BuildContext context) {
     final post = widget.post;
+    final shareUrl = AppConfig.postShareUrl(
+      post.id,
+      isEvent: post.isEvent,
+      isGallery: _isGallery,
+    );
     final String shareText = '''
 📢 ${post.title}
 
@@ -446,7 +455,7 @@ ${post.description}
 
 🏫 Department: ${post.department}
 ${post.isEvent && post.venue != null ? "📍 Venue: ${post.venue}\n" : ""}${post.isEvent && post.eventDate != null ? "📅 Event Date: ${_formatEventDate(post.eventDate!)}\n" : ""}
-📲 Shared via StudentHub: https://studenthub.edu/post/${post.id}
+📲 Open on StudentHub: $shareUrl
 ''';
 
     Share.share(shareText, subject: post.title);

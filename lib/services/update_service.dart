@@ -59,9 +59,9 @@ class UpdateService {
   UpdateService._();
   static final UpdateService instance = UpdateService._();
 
-  // Current build numbers (synchronized with pubspec.yaml 1.4.63+96)
-  static const int currentVersionCode = 96;
-  static const String currentVersionName = '1.4.63';
+  // Current build numbers (synchronized with pubspec.yaml 1.4.65+98)
+  static const int currentVersionCode = 98;
+  static const String currentVersionName = '1.4.65';
 
   /// Compares semantic versions e.g. "1.4.10" vs "1.4.9".
   /// Returns > 0 if v1 > v2, < 0 if v1 < v2, 0 if equal.

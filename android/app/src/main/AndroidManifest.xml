@@ -29,6 +29,33 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Verified Android App Links for shared posts and events -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="studenthub-campus.vercel.app"
+                    android:pathPrefix="/post/" />
+                <data
+                    android:scheme="https"
+                    android:host="studenthub-campus.vercel.app"
+                    android:pathPrefix="/event/" />
+                <data
+                    android:scheme="https"
+                    android:host="studenthub-campus.vercel.app"
+                    android:pathPrefix="/gallery/" />
+            </intent-filter>
+            <!-- Custom scheme fallback for in-app browsers (WhatsApp, Instagram, etc.) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="studenthub" android:host="post" />
+                <data android:scheme="studenthub" android:host="event" />
+                <data android:scheme="studenthub" android:host="gallery" />
+            </intent-filter>
         </activity>
 
         <!-- Secure FileProvider for In-App APK Updates and Exports -->
