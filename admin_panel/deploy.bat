@@ -8,12 +8,8 @@ cd /d "c:\Users\Rohit\StudentHub\admin_panel"
 
 echo 📦 1/2 Building Flutter Web Release...
 if "%PUSH_SECRET%"=="" (
-    echo ⚠️ PUSH_SECRET environment variable is not set!
-    echo    The admin panel will build WITHOUT the shared secret and
-    echo    admin login/actions will fail at runtime.
-    echo.
-    echo    Set it with:   set PUSH_SECRET=your-secret-value
-    pause
+    set "PUSH_SECRET=studenthub-dev-push-secret"
+    echo ℹ️ Using default PUSH_SECRET fallback ^(same as tool\release.dart^).
 )
 call flutter build web --release --no-tree-shake-icons --dart-define=PUSH_SECRET=%PUSH_SECRET%
 if %ERRORLEVEL% NEQ 0 (

@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config/supabase_config.dart';
 import 'theme/admin_theme.dart';
+import 'services/admin_session.dart';
 import 'services/admin_supabase_service.dart';
+import 'layouts/responsive_admin_shell.dart';
 import 'screens/admin_login_screen.dart';
 
 /// Admin access is verified server-side on every login (see verify-admin edge
@@ -31,6 +33,9 @@ class StudentHubAdminApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = AdminSession.read();
+    final hasSession = session != null && (session['userId'] ?? '').isNotEmpty;
+
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AdminSupabaseService()),
@@ -39,7 +44,12 @@ class StudentHubAdminApp extends StatelessWidget {
         title: 'StudentHub Admin Control Center',
         debugShowCheckedModeBanner: false,
         theme: AdminTheme.darkTheme,
-        home: const AdminLoginScreen(),
+        home: hasSession
+            ? ResponsiveAdminShell(
+                adminUserId: session['userId']!,
+                adminName: session['name'] ?? 'Admin',
+              )
+            : const AdminLoginScreen(),
       ),
     );
   }

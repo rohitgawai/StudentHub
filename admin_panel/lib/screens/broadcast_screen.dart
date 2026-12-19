@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../theme/admin_theme.dart';
+
 import '../services/admin_supabase_service.dart';
+import '../theme/admin_theme.dart';
+import '../widgets/admin_components.dart';
 
 class BroadcastScreen extends StatefulWidget {
   const BroadcastScreen({super.key});
@@ -19,140 +20,222 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
   String _selectedYear = 'ALL';
   bool _isSending = false;
 
+  static const _branches = [
+    'ALL',
+    'Agricultural Engineering',
+    'Artificial Intelligence and Data Science',
+    'Basic Sciences and Humanities',
+    'Civil Engineering',
+    'Computer Science and Design',
+    'Computer Science and Engineering',
+    'Electrical Engineering',
+    'Electronics and Computer Engineering',
+    'Electronics and Telecommunication Engineering',
+    'Mechanical Engineering',
+    'Mechatronics Engineering',
+    'Plastic and Polymer Engineering',
+  ];
+
+  static const _years = [
+    'ALL',
+    '1st Year',
+    '2nd Year',
+    '3rd Year',
+    '4th Year',
+  ];
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _bodyController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.of(context).size.width >= 900;
+    final isDesktop = MediaQuery.of(context).size.width >= 960;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(isDesktop ? 28.0 : 16.0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1280),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AdminPageHeader(
+                title: 'Broadcast announcements',
+                subtitle:
+                    'Send official campus-wide or department-targeted push alerts directly to student devices.',
+              ),
+              const SizedBox(height: 22),
+
+              if (isDesktop)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 6, child: _buildComposerCard(context)),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 4, child: _buildPreviewCard()),
+                  ],
+                )
+              else
+                Column(
+                  children: [
+                    _buildComposerCard(context),
+                    const SizedBox(height: 16),
+                    _buildPreviewCard(),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComposerCard(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < 600;
 
-    return Padding(
-      padding: EdgeInsets.all(isDesktop ? 24.0 : 16.0),
+    return AdminSurfaceCard(
+      color: AdminTheme.canvasCard,
+      padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AdminTheme.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.campaign_rounded, color: AdminTheme.primary, size: 24),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Broadcast Announcements',
-                      style: GoogleFonts.outfit(fontSize: isDesktop ? 20 : 18, fontWeight: FontWeight.bold, color: Colors.white),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                    Text(
-                      'Send official system notifications or push alerts directly to student phones.',
-                      style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            'Compose notice',
+            style: AdminTheme.sans(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: AdminTheme.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Craft a concise title and message for push notifications.',
+            style: AdminTheme.sans(fontSize: 12, color: AdminTheme.mute),
           ),
           const SizedBox(height: 20),
 
-          Expanded(
-            child: SingleChildScrollView(
-              child: Container(
-                padding: EdgeInsets.all(isDesktop ? 24.0 : 16.0),
-                decoration: BoxDecoration(
-                  color: AdminTheme.surfaceCard,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AdminTheme.borderDark),
+          Text(
+            'Announcement title',
+            style: AdminTheme.sans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: AdminTheme.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _titleController,
+            onChanged: (_) => setState(() {}),
+            style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 14),
+            decoration: const InputDecoration(
+              hintText: 'e.g., Mid-term exam schedule published',
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Message body',
+                style: AdminTheme.sans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AdminTheme.ink,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Compose System Push Notice',
-                      style: GoogleFonts.outfit(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    const SizedBox(height: 16),
+              ),
+              Text(
+                '${_bodyController.text.length} chars',
+                style: AdminTheme.mono(fontSize: 11, color: AdminTheme.mute),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _bodyController,
+            onChanged: (_) => setState(() {}),
+            maxLines: 5,
+            style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 14),
+            decoration: const InputDecoration(
+              hintText: 'Write clear details students should know...',
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 18),
 
-                    // Title
-                    TextField(
-                      controller: _titleController,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      decoration: InputDecoration(
-                        labelText: 'Announcement Title',
-                        labelStyle: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 13),
-                        hintText: 'e.g., Campus Maintenance Alert / Mid-term Exam Schedule',
-                        hintStyle: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-                        filled: true,
-                        fillColor: AdminTheme.bgDark,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Body
-                    TextField(
-                      controller: _bodyController,
-                      maxLines: 4,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      decoration: InputDecoration(
-                        labelText: 'Announcement Body / Details',
-                        labelStyle: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 13),
-                        filled: true,
-                        fillColor: AdminTheme.bgDark,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Responsive Targeting Filters
-                    if (isMobile) ...[
-                      _buildBranchDropdown(),
-                      const SizedBox(height: 14),
-                      _buildYearDropdown(),
-                    ] else ...[
-                      Row(
-                        children: [
-                          Expanded(child: _buildBranchDropdown()),
-                          const SizedBox(width: 16),
-                          Expanded(child: _buildYearDropdown()),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-
-                    // Action Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AdminTheme.primary,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: _isSending ? null : () => _handleSendBroadcast(context),
-                        icon: _isSending
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                              )
-                            : const Icon(Icons.send_rounded, color: Colors.white, size: 18),
-                        label: Text(
-                          _isSending ? 'Broadcasting Notice...' : 'Broadcast Push Notice Now',
-                          style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                      ),
-                    ),
-                  ],
+          Text(
+            'Audience targeting',
+            style: AdminTheme.sans(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: AdminTheme.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (isMobile) ...[
+            _buildCompactSelector(
+              label: 'Department',
+              value: _selectedBranch,
+              items: _branches,
+              display: (v) => v == 'ALL' ? 'All Departments' : v,
+              onChanged: (v) => setState(() => _selectedBranch = v),
+            ),
+            const SizedBox(height: 12),
+            _buildCompactSelector(
+              label: 'Academic year',
+              value: _selectedYear,
+              items: _years,
+              display: (v) => v == 'ALL' ? 'All Years' : v,
+              onChanged: (v) => setState(() => _selectedYear = v),
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: _buildCompactSelector(
+                    label: 'Department',
+                    value: _selectedBranch,
+                    items: _branches,
+                    display: (v) => v == 'ALL' ? 'All Departments' : v,
+                    onChanged: (v) => setState(() => _selectedBranch = v),
+                  ),
                 ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: _buildCompactSelector(
+                    label: 'Academic year',
+                    value: _selectedYear,
+                    items: _years,
+                    display: (v) => v == 'ALL' ? 'All Years' : v,
+                    onChanged: (v) => setState(() => _selectedYear = v),
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 24),
+
+          SizedBox(
+            width: double.infinity,
+            height: 42,
+            child: ElevatedButton.icon(
+              onPressed:
+                  _isSending ? null : () => _handleSendBroadcast(context),
+              icon: _isSending
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        color: AdminTheme.onPrimary,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Icon(Icons.send_rounded, size: 16),
+              label: Text(
+                _isSending ? 'Broadcasting notice…' : 'Broadcast notice now',
               ),
             ),
           ),
@@ -161,73 +244,202 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
     );
   }
 
-  Widget _buildBranchDropdown() {
-    return DropdownButtonFormField<String>(
-      initialValue: _selectedBranch,
-      dropdownColor: AdminTheme.surfaceDark,
-      style: const TextStyle(color: Colors.white, fontSize: 13),
-      decoration: InputDecoration(
-        labelText: 'Target Department',
-        labelStyle: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-        filled: true,
-        fillColor: AdminTheme.bgDark,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      items: const [
-        'ALL',
-        'Agricultural Engineering',
-        'Artificial Intelligence and Data Science',
-        'Basic Sciences and Humanities',
-        'Civil Engineering',
-        'Computer Science and Design',
-        'Computer Science and Engineering',
-        'Electrical Engineering',
-        'Electronics and Computer Engineering',
-        'Electronics and Telecommunication Engineering',
-        'Mechanical Engineering',
-        'Mechatronics Engineering',
-        'Plastic and Polymer Engineering',
-      ].map((b) {
-        return DropdownMenuItem(
-          value: b,
-          child: Text(
-            b == 'ALL' ? 'All Departments' : b,
-            overflow: TextOverflow.ellipsis,
+  /// Bounded-height dropdown in `canvasOverlay` so long department lists never
+  /// swallow the whole screen.
+  Widget _buildCompactSelector({
+    required String label,
+    required String value,
+    required List<String> items,
+    required String Function(String) display,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AdminTheme.sans(fontSize: 11, color: AdminTheme.mute),
+        ),
+        const SizedBox(height: 5),
+        DropdownButtonFormField<String>(
+          initialValue: value,
+          isExpanded: true,
+          menuMaxHeight: 300,
+          dropdownColor: AdminTheme.canvasOverlay,
+          icon: const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: AdminTheme.mute,
+            size: 18,
           ),
-        );
-      }).toList(),
-      onChanged: (val) {
-        if (val != null) setState(() => _selectedBranch = val);
-      },
+          style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 13),
+          decoration: const InputDecoration(
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          items: [
+            for (final item in items)
+              DropdownMenuItem(
+                value: item,
+                child: Text(
+                  display(item),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
+              ),
+          ],
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ],
     );
   }
 
-  Widget _buildYearDropdown() {
-    return DropdownButtonFormField<String>(
-      initialValue: _selectedYear,
-      dropdownColor: AdminTheme.surfaceDark,
-      style: const TextStyle(color: Colors.white, fontSize: 13),
-      decoration: InputDecoration(
-        labelText: 'Target Academic Year',
-        labelStyle: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-        filled: true,
-        fillColor: AdminTheme.bgDark,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+  Widget _buildPreviewCard() {
+    final title = _titleController.text.trim().isEmpty
+        ? 'Your announcement title'
+        : _titleController.text.trim();
+    final body = _bodyController.text.trim().isEmpty
+        ? 'The push notification message body will appear here exactly as students see it.'
+        : _bodyController.text.trim();
+
+    return AdminSurfaceCard(
+      color: AdminTheme.canvasSoft,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.notifications_active_outlined,
+                size: 16,
+                color: AdminTheme.link,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Live push preview',
+                style: AdminTheme.sans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AdminTheme.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AdminTheme.canvas,
+              borderRadius: BorderRadius.circular(AdminTheme.radiusCard),
+              border: Border.all(color: AdminTheme.hairline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Image.asset(
+                        'assets/images/app_logo.png',
+                        width: 18,
+                        height: 18,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'StudentHub',
+                      style: AdminTheme.sans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: AdminTheme.mute,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'now',
+                      style: AdminTheme.mono(
+                        fontSize: 10.5,
+                        color: AdminTheme.mute,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  title,
+                  style: AdminTheme.sans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: _titleController.text.trim().isEmpty
+                        ? AdminTheme.mute
+                        : AdminTheme.ink,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  body,
+                  style: AdminTheme.sans(
+                    fontSize: 12.5,
+                    color: _bodyController.text.trim().isEmpty
+                        ? AdminTheme.mute
+                        : AdminTheme.body,
+                    height: 1.4,
+                  ),
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Divider(height: 1, color: AdminTheme.hairline),
+          const SizedBox(height: 14),
+          Text(
+            'DELIVERY TARGET',
+            style: AdminTheme.sans(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: AdminTheme.mute,
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AdminStatusBadge(
+                label: _selectedBranch == 'ALL'
+                    ? 'All Departments'
+                    : _selectedBranch,
+                color: AdminTheme.link,
+                icon: Icons.apartment_rounded,
+              ),
+              AdminStatusBadge(
+                label: _selectedYear == 'ALL' ? 'All Years' : _selectedYear,
+                color: AdminTheme.purpleAccent,
+                icon: Icons.school_outlined,
+              ),
+            ],
+          ),
+        ],
       ),
-      items: ['ALL', '1st Year', '2nd Year', '3rd Year', '4th Year'].map((y) {
-        return DropdownMenuItem(value: y, child: Text(y == 'ALL' ? 'All Years' : y));
-      }).toList(),
-      onChanged: (val) {
-        if (val != null) setState(() => _selectedYear = val);
-      },
     );
   }
 
   Future<void> _handleSendBroadcast(BuildContext context) async {
-    if (_titleController.text.trim().isEmpty || _bodyController.text.trim().isEmpty) {
+    if (_titleController.text.trim().isEmpty ||
+        _bodyController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter both title and body for the announcement.'),
+          content:
+              Text('Please enter both title and body for the announcement.'),
           backgroundColor: AdminTheme.statusDanger,
         ),
       );
@@ -253,7 +465,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
       _bodyController.clear();
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('📢 Push notification alert sent successfully to student devices!'),
+          content: Text('Broadcast push notification sent successfully.'),
           backgroundColor: AdminTheme.statusOnline,
         ),
       );

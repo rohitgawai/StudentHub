@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/reported_content_model.dart';
 import '../services/admin_supabase_service.dart';
 import '../theme/admin_theme.dart';
+import '../widgets/admin_components.dart';
 
 class ContentModerationScreen extends StatefulWidget {
   const ContentModerationScreen({super.key});
@@ -45,7 +46,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
           return AlertDialog(
             backgroundColor: AdminTheme.surfaceCard,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(8),
               side: const BorderSide(color: AdminTheme.borderDark),
             ),
             title: Row(
@@ -60,9 +61,9 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                     deleteAfterWarn
                         ? 'Warn Author & Delete Post'
                         : 'Warn Host / Faculty',
-                    style: GoogleFonts.outfit(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                    style: GoogleFonts.plusJakartaSans(
+                      color: AdminTheme.ink,
+                      fontWeight: FontWeight.w600,
                       fontSize: 18,
                     ),
                   ),
@@ -77,7 +78,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                 children: [
                   Text(
                     'Recipient: ${report.authorName}',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       color: AdminTheme.primaryLight,
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
@@ -88,14 +89,14 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                     controller: controller,
                     maxLines: 4,
                     enabled: !submitting,
-                    style: GoogleFonts.inter(color: Colors.white, fontSize: 13),
+                    style: GoogleFonts.plusJakartaSans(color: AdminTheme.ink, fontSize: 13),
                     decoration: InputDecoration(
                       labelText: 'Warning Message',
-                      labelStyle: GoogleFonts.inter(color: AdminTheme.textMuted),
+                      labelStyle: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted),
                       filled: true,
                       fillColor: AdminTheme.bgDark,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(6),
                         borderSide: const BorderSide(color: AdminTheme.borderDark),
                       ),
                     ),
@@ -113,7 +114,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                   backgroundColor: deleteAfterWarn
                       ? AdminTheme.statusDanger
                       : Colors.amber.shade700,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AdminTheme.ink,
                 ),
                 onPressed: submitting
                     ? null
@@ -151,7 +152,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: AdminTheme.ink,
                         ),
                       )
                     : Icon(
@@ -180,19 +181,19 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: AdminTheme.surfaceCard,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
           side: const BorderSide(color: AdminTheme.borderDark),
         ),
         title: Text(
           'Remove Post from App?',
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
+          style: GoogleFonts.plusJakartaSans(
+            color: AdminTheme.ink,
+            fontWeight: FontWeight.w600,
           ),
         ),
         content: Text(
           'This will permanently delete the reported post by ${report.authorName} from StudentHub.',
-          style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 13),
+          style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 13),
         ),
         actions: [
           TextButton(
@@ -202,7 +203,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AdminTheme.statusDanger,
-              foregroundColor: Colors.white,
+              foregroundColor: AdminTheme.ink,
             ),
             onPressed: () => Navigator.of(dialogCtx).pop(true),
             child: const Text('Remove Post'),
@@ -239,92 +240,60 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
         service.reportedPosts.where((r) => r.status != 'pending').toList();
     final displayedReports = _showHistory ? historyReports : pendingReports;
 
+    final isDesktop = MediaQuery.of(context).size.width >= 900;
+
     return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      padding: EdgeInsets.all(isDesktop ? 28 : 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1280),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AdminTheme.statusDanger.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
+              AdminPageHeader(
+                title: 'Content moderation',
+                subtitle:
+                    'Review flagged posts, warn hosts or faculty, or remove violating content.',
+                trailing: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: AdminTheme.canvasSoft,
+                    borderRadius:
+                        BorderRadius.circular(AdminTheme.radiusButton),
+                    border: Border.all(color: AdminTheme.hairline),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _segTab(
+                        label: 'Pending (${pendingReports.length})',
+                        selected: !_showHistory,
+                        onTap: () => setState(() => _showHistory = false),
+                      ),
+                      _segTab(
+                        label: 'History (${historyReports.length})',
+                        selected: _showHistory,
+                        onTap: () => setState(() => _showHistory = true),
+                      ),
+                    ],
+                  ),
                 ),
-                child: const Icon(Icons.gavel_rounded,
-                    color: AdminTheme.statusDanger, size: 28),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(height: 22),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Content & Post Moderation',
-                      style: GoogleFonts.outfit(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                    Text(
-                      'Review flagged posts, warn hosts/faculty, or remove violating content.',
-                      style: GoogleFonts.inter(
-                          color: AdminTheme.textMuted, fontSize: 13),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                  ],
-                ),
-              ),
-              SegmentedButton<bool>(
-                segments: [
-                  ButtonSegment(
-                    value: false,
-                    label: Text('Pending (${pendingReports.length})'),
-                  ),
-                  ButtonSegment(
-                    value: true,
-                    label: Text('History (${historyReports.length})'),
-                  ),
-                ],
-                selected: {_showHistory},
-                onSelectionChanged: (val) {
-                  setState(() => _showHistory = val.first);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Expanded(
-            child: displayedReports.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.verified_user_rounded,
-                            size: 48, color: AdminTheme.statusOnline),
-                        const SizedBox(height: 12),
-                        Text(
-                          _showHistory
-                              ? 'No Moderation History Yet'
-                              : 'No Flagged Posts Awaiting Moderation',
-                          style: GoogleFonts.outfit(
-                              fontSize: 16, color: Colors.white),
-                        ),
-                        Text(
-                          _showHistory
-                              ? 'Resolved, warned, and dismissed reports will appear here.'
-                              : 'All student reports have been resolved.',
-                          style: GoogleFonts.inter(
-                              color: AdminTheme.textMuted, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
+                child: displayedReports.isEmpty
+                    ? AdminEmptyState(
+                        icon: _showHistory
+                            ? Icons.history_rounded
+                            : Icons.verified_user_outlined,
+                        title: _showHistory
+                            ? 'No moderation history yet'
+                            : 'No flagged posts awaiting review',
+                        subtitle: _showHistory
+                            ? 'Resolved, warned, and dismissed reports will appear here.'
+                            : 'All student reports have been resolved.',
+                      )
+                    : ListView.builder(
                     itemCount: displayedReports.length,
                     itemBuilder: (context, index) {
                       final report = displayedReports[index];
@@ -335,7 +304,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
                           color: AdminTheme.surfaceCard,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: AdminTheme.borderDark),
                         ),
                         child: Column(
@@ -355,9 +324,9 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                                     const SizedBox(width: 8),
                                     Text(
                                       'Reason: ${report.reportReason}',
-                                      style: GoogleFonts.inter(
+                                      style: GoogleFonts.plusJakartaSans(
                                         color: AdminTheme.statusDanger,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w600,
                                         fontSize: 13,
                                       ),
                                     ),
@@ -374,7 +343,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                                   ),
                                   child: Text(
                                     report.status.toUpperCase(),
-                                    style: GoogleFonts.inter(
+                                    style: GoogleFonts.plusJakartaSans(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
                                       color: isPending
@@ -385,7 +354,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                                 ),
                                 Text(
                                   'Reported by: ${report.reporterName} • ${_formatDate(report.createdAt)}',
-                                  style: GoogleFonts.inter(
+                                  style: GoogleFonts.plusJakartaSans(
                                       color: AdminTheme.textMuted,
                                       fontSize: 12),
                                 ),
@@ -397,7 +366,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
                                 color: AdminTheme.bgDark,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(6),
                                 border:
                                     Border.all(color: AdminTheme.borderDark),
                               ),
@@ -406,16 +375,16 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                                 children: [
                                   Text(
                                     'Author: ${report.authorName}${report.authorId.isNotEmpty ? ' (ID: ${report.authorId})' : ''}',
-                                    style: GoogleFonts.inter(
+                                    style: GoogleFonts.plusJakartaSans(
                                         color: AdminTheme.primaryLight,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w600,
                                         fontSize: 12),
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
                                     report.postContent,
-                                    style: GoogleFonts.inter(
-                                        color: Colors.white, fontSize: 14),
+                                    style: GoogleFonts.plusJakartaSans(
+                                        color: AdminTheme.ink, fontSize: 14),
                                   ),
                                 ],
                               ),
@@ -468,7 +437,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor:
                                           AdminTheme.statusDanger,
-                                      foregroundColor: Colors.white,
+                                      foregroundColor: AdminTheme.ink,
                                     ),
                                     onPressed: () =>
                                         _confirmDeleteOnly(service, report),
@@ -480,7 +449,7 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                                   ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: Colors.red.shade900,
-                                      foregroundColor: Colors.white,
+                                      foregroundColor: AdminTheme.ink,
                                     ),
                                     onPressed: () => _showWarnDialog(
                                       service,
@@ -502,6 +471,33 @@ class _ContentModerationScreenState extends State<ContentModerationScreen> {
                   ),
           ),
         ],
+      ),
+    ),
+    ),
+    );
+  }
+
+  Widget _segTab({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AdminTheme.canvasRaised : Colors.transparent,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          label,
+          style: AdminTheme.sans(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected ? AdminTheme.ink : AdminTheme.mute,
+          ),
+        ),
       ),
     );
   }

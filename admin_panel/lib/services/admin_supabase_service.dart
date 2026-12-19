@@ -805,6 +805,9 @@ class AdminSupabaseService extends ChangeNotifier {
         dailyPosts[key] = 0;
       }
 
+      final List<AnalyticsPostRecord> postRecords = [];
+      final List<DateTime> submissionTimestamps = [];
+
       for (final p in postsList) {
         final likes = (p['like_count'] as num?)?.toInt() ?? 0;
         totalLikes += likes;
@@ -821,6 +824,13 @@ class AdminSupabaseService extends ChangeNotifier {
             dailyPosts[key] = (dailyPosts[key] ?? 0) + 1;
           }
         }
+        postRecords.add(
+          AnalyticsPostRecord(
+            category: label,
+            likeCount: likes,
+            createdAt: createdAt,
+          ),
+        );
       }
 
       int submissionsLast7Days = 0;
@@ -829,8 +839,11 @@ class AdminSupabaseService extends ChangeNotifier {
         final createdRaw =
             (s['submitted_at'] ?? s['updated_at'])?.toString();
         final createdAt = createdRaw != null ? DateTime.tryParse(createdRaw)?.toLocal() : null;
-        if (createdAt != null && createdAt.isAfter(sevenDaysAgo)) {
-          submissionsLast7Days++;
+        if (createdAt != null) {
+          submissionTimestamps.add(createdAt);
+          if (createdAt.isAfter(sevenDaysAgo)) {
+            submissionsLast7Days++;
+          }
         }
       }
 
@@ -841,6 +854,8 @@ class AdminSupabaseService extends ChangeNotifier {
         submissionsLast7Days: submissionsLast7Days,
         postsByCategory: postsByCategory,
         dailyPosts: dailyPosts,
+        postRecords: postRecords,
+        submissionTimestamps: submissionTimestamps,
         refreshedAt: now,
       );
     } catch (e) {
@@ -964,6 +979,18 @@ class AdminSupabaseService extends ChangeNotifier {
   }
 }
 
+class AnalyticsPostRecord {
+  final String category;
+  final int likeCount;
+  final DateTime? createdAt;
+
+  const AnalyticsPostRecord({
+    required this.category,
+    required this.likeCount,
+    required this.createdAt,
+  });
+}
+
 class AdminAnalyticsSummary {
   final int totalPosts;
   final int totalLikes;
@@ -971,6 +998,8 @@ class AdminAnalyticsSummary {
   final int submissionsLast7Days;
   final Map<String, int> postsByCategory;
   final Map<String, int> dailyPosts;
+  final List<AnalyticsPostRecord> postRecords;
+  final List<DateTime> submissionTimestamps;
   final DateTime refreshedAt;
 
   const AdminAnalyticsSummary({
@@ -980,6 +1009,8 @@ class AdminAnalyticsSummary {
     required this.submissionsLast7Days,
     required this.postsByCategory,
     required this.dailyPosts,
+    this.postRecords = const [],
+    this.submissionTimestamps = const [],
     required this.refreshedAt,
   });
 }

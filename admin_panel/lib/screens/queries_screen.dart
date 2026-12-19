@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/admin_user_model.dart';
 import '../services/admin_supabase_service.dart';
 import '../theme/admin_theme.dart';
+import '../widgets/admin_components.dart';
 
 class QueriesScreen extends StatefulWidget {
   const QueriesScreen({super.key});
@@ -84,12 +85,12 @@ class _QueriesScreenState extends State<QueriesScreen> {
           return AlertDialog(
             backgroundColor: AdminTheme.surfaceCard,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(8),
               side: const BorderSide(color: AdminTheme.borderDark),
             ),
             title: Text(
               queryId != null ? 'Reply to User Query' : 'Message Specific User',
-              style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.bold),
+              style: GoogleFonts.plusJakartaSans(color: AdminTheme.ink, fontWeight: FontWeight.w600),
             ),
             content: SizedBox(
               width: 460,
@@ -103,7 +104,7 @@ class _QueriesScreenState extends State<QueriesScreen> {
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: AdminTheme.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(6),
                           border: Border.all(color: AdminTheme.primary.withValues(alpha: 0.35)),
                         ),
                         child: Row(
@@ -113,7 +114,7 @@ class _QueriesScreenState extends State<QueriesScreen> {
                             Expanded(
                               child: Text(
                                 '${targetUser!.fullName} (${targetUser!.email})',
-                                style: const TextStyle(color: Colors.white, fontSize: 13),
+                                style: const TextStyle(color: AdminTheme.ink, fontSize: 13),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -128,14 +129,14 @@ class _QueriesScreenState extends State<QueriesScreen> {
                     ] else ...[
                       TextField(
                         controller: userSearchCtrl,
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        style: const TextStyle(color: AdminTheme.ink, fontSize: 13),
                         decoration: InputDecoration(
                           labelText: 'Select User (Name, Email, or MIT ID)',
                           labelStyle: const TextStyle(color: AdminTheme.textMuted),
                           prefixIcon: const Icon(Icons.search, color: AdminTheme.textMuted),
                           filled: true,
                           fillColor: AdminTheme.bgDark,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
                         ),
                         onChanged: (_) => setDialogState(() {}),
                       ),
@@ -143,7 +144,7 @@ class _QueriesScreenState extends State<QueriesScreen> {
                       ...matches.map(
                         (u) => ListTile(
                           dense: true,
-                          title: Text(u.fullName, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                          title: Text(u.fullName, style: const TextStyle(color: AdminTheme.ink, fontSize: 13)),
                           subtitle: Text(
                             '${u.email} • ${u.studentId ?? ''}',
                             style: const TextStyle(color: AdminTheme.textMuted, fontSize: 11),
@@ -155,13 +156,13 @@ class _QueriesScreenState extends State<QueriesScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: titleCtrl,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      style: const TextStyle(color: AdminTheme.ink, fontSize: 13),
                       decoration: InputDecoration(
                         labelText: 'Notification Title',
                         labelStyle: const TextStyle(color: AdminTheme.textMuted),
                         filled: true,
                         fillColor: AdminTheme.bgDark,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
                       ),
                       onChanged: (_) => setDialogState(() {}),
                     ),
@@ -169,13 +170,13 @@ class _QueriesScreenState extends State<QueriesScreen> {
                     TextField(
                       controller: bodyCtrl,
                       maxLines: 4,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      style: const TextStyle(color: AdminTheme.ink, fontSize: 13),
                       decoration: InputDecoration(
                         labelText: 'Message Body',
                         labelStyle: const TextStyle(color: AdminTheme.textMuted),
                         filled: true,
                         fillColor: AdminTheme.bgDark,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
                       ),
                       onChanged: (_) => setDialogState(() {}),
                     ),
@@ -200,13 +201,13 @@ class _QueriesScreenState extends State<QueriesScreen> {
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AdminTheme.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AdminTheme.ink,
                 ),
                 icon: isSending
                     ? const SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: AdminTheme.ink),
                       )
                     : const Icon(Icons.send_rounded, size: 16),
                 label: const Text('Send In-App + Push'),
@@ -274,12 +275,12 @@ class _QueriesScreenState extends State<QueriesScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: AdminTheme.surfaceCard,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(8),
             side: const BorderSide(color: AdminTheme.borderDark),
           ),
           title: Text(
             'Reset User Password',
-            style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.bold),
+            style: GoogleFonts.plusJakartaSans(color: AdminTheme.ink, fontWeight: FontWeight.w600),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -292,13 +293,13 @@ class _QueriesScreenState extends State<QueriesScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: passCtrl,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: AdminTheme.ink),
                 decoration: InputDecoration(
                   labelText: 'New Password (min 8 chars)',
                   labelStyle: const TextStyle(color: AdminTheme.textMuted),
                   filled: true,
                   fillColor: AdminTheme.bgDark,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
                 ),
               ),
               if (error.isNotEmpty) ...[
@@ -315,7 +316,7 @@ class _QueriesScreenState extends State<QueriesScreen> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AdminTheme.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AdminTheme.ink,
               ),
               onPressed: isSaving
                   ? null
@@ -347,7 +348,7 @@ class _QueriesScreenState extends State<QueriesScreen> {
                   ? const SizedBox(
                       width: 14,
                       height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AdminTheme.ink),
                     )
                   : const Text('Reset & Mark Resolved'),
             ),
@@ -376,274 +377,315 @@ class _QueriesScreenState extends State<QueriesScreen> {
     }).toList();
 
     return Padding(
-      padding: EdgeInsets.all(isDesktop ? 24 : 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      padding: EdgeInsets.all(isDesktop ? 28 : 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1280),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'User Queries & Direct Messaging',
-                      style: GoogleFonts.outfit(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+              AdminPageHeader(
+                title: 'Queries & direct messages',
+                subtitle:
+                    'Review forgot-password requests, reply via in-app/push or email, and message any user directly.',
+                trailing: ElevatedButton.icon(
+                  icon: const Icon(Icons.send_rounded, size: 16),
+                  label: const Text('New direct message'),
+                  onPressed: () => _showDirectMessageDialog(service),
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Search + Bordered Filter Pills
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: isDesktop ? 320 : double.infinity,
+                    child: TextField(
+                      controller: _searchCtrl,
+                      style:
+                          AdminTheme.sans(color: AdminTheme.ink, fontSize: 13),
+                      decoration: const InputDecoration(
+                        hintText: 'Search email, name, MIT ID or message...',
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: AdminTheme.mute,
+                          size: 18,
+                        ),
                       ),
-                    ),
-                    Text(
-                      'Review forgot-password requests, reply via in-app/push or email, and message any user directly.',
-                      style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AdminTheme.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                icon: const Icon(Icons.send_rounded, size: 18),
-                label: const Text('Message Specific User'),
-                onPressed: () => _showDirectMessageDialog(service),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Search + Query Type + Status Filter Bar
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: isDesktop ? 320 : double.infinity,
-                child: TextField(
-                  controller: _searchCtrl,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Search email, name, MIT ID or message...',
-                    hintStyle: const TextStyle(color: AdminTheme.textMuted, fontSize: 12),
-                    prefixIcon: const Icon(Icons.search, color: AdminTheme.textMuted, size: 18),
-                    filled: true,
-                    fillColor: AdminTheme.surfaceCard,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: AdminTheme.borderDark),
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              DropdownButton<String>(
-                value: _selectedType,
-                dropdownColor: AdminTheme.surfaceCard,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-                items: const [
-                  DropdownMenuItem(value: 'ALL', child: Text('All Query Types')),
-                  DropdownMenuItem(value: 'forgot_password', child: Text('Forgot Password')),
-                  DropdownMenuItem(value: 'account_issue', child: Text('Account Issue')),
-                  DropdownMenuItem(value: 'general', child: Text('General')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedType = v);
-                },
-              ),
-              DropdownButton<String>(
-                value: _selectedStatus,
-                dropdownColor: AdminTheme.surfaceCard,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-                items: const [
-                  DropdownMenuItem(value: 'ALL', child: Text('All Status')),
-                  DropdownMenuItem(value: 'pending', child: Text('Pending')),
-                  DropdownMenuItem(value: 'resolved', child: Text('Resolved')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedStatus = v);
-                },
-              ),
-              IconButton(
-                icon: const Icon(Icons.refresh_rounded, color: AdminTheme.textMuted),
-                tooltip: 'Refresh Queries',
-                onPressed: () => service.fetchSupportQueries(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Text(
-                      'No matching user queries.',
-                      style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 14),
+                  _buildFilterDropdown(
+                    value: _selectedType,
+                    items: const [
+                      ('ALL', 'All query types'),
+                      ('forgot_password', 'Forgot password'),
+                      ('account_issue', 'Account issue'),
+                      ('general', 'General'),
+                    ],
+                    onChanged: (v) => setState(() => _selectedType = v),
+                  ),
+                  _buildFilterDropdown(
+                    value: _selectedStatus,
+                    items: const [
+                      ('ALL', 'All status'),
+                      ('pending', 'Pending'),
+                      ('resolved', 'Resolved'),
+                    ],
+                    onChanged: (v) => setState(() => _selectedStatus = v),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: AdminTheme.mute,
+                      size: 20,
                     ),
-                  )
-                : ListView.separated(
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (ctx, i) {
-                      final q = filtered[i];
-                      final id = q['id'].toString();
-                      final email = q['email']?.toString() ?? '';
-                      final userId = q['user_id']?.toString() ?? '';
-                      final name = q['user_name']?.toString() ?? '';
-                      final mitId = q['student_or_employee_id']?.toString() ?? '';
-                      final msg = q['message']?.toString() ?? '';
-                      final type = q['query_type']?.toString() ?? 'forgot_password';
-                      final status = q['status']?.toString() ?? 'pending';
-                      final reply = q['admin_reply']?.toString() ?? '';
-                      final isPending = status == 'pending';
+                    tooltip: 'Refresh queries',
+                    onPressed: () => service.fetchSupportQueries(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
 
-                      return Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AdminTheme.surfaceCard,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isPending
+              Expanded(
+                child: filtered.isEmpty
+                    ? const AdminEmptyState(
+                        icon: Icons.support_agent_outlined,
+                        title: 'No matching user queries',
+                        subtitle:
+                            'Try clearing your search or changing the status filter.',
+                      )
+                    : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (ctx, i) {
+                          final q = filtered[i];
+                          final id = q['id'].toString();
+                          final email = q['email']?.toString() ?? '';
+                          final userId = q['user_id']?.toString() ?? '';
+                          final name = q['user_name']?.toString() ?? '';
+                          final mitId =
+                              q['student_or_employee_id']?.toString() ?? '';
+                          final msg = q['message']?.toString() ?? '';
+                          final type =
+                              q['query_type']?.toString() ?? 'forgot_password';
+                          final status = q['status']?.toString() ?? 'pending';
+                          final reply = q['admin_reply']?.toString() ?? '';
+                          final isPending = status == 'pending';
+
+                          return AdminSurfaceCard(
+                            color: AdminTheme.canvasCard,
+                            borderColor: isPending
                                 ? AdminTheme.primary.withValues(alpha: 0.45)
-                                : AdminTheme.borderDark,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                                : AdminTheme.hairline,
+                            padding: const EdgeInsets.all(18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: AdminTheme.primary.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    type.toUpperCase().replaceAll('_', ' '),
-                                    style: const TextStyle(
-                                      color: AdminTheme.primaryLight,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
+                                Row(
+                                  children: [
+                                    AdminStatusBadge(
+                                      label: type
+                                          .replaceAll('_', ' ')
+                                          .toUpperCase(),
+                                      color: AdminTheme.link,
                                     ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: (isPending ? Colors.orange : Colors.green)
-                                        .withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    status.toUpperCase(),
-                                    style: TextStyle(
-                                      color: isPending ? Colors.orangeAccent : Colors.greenAccent,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
+                                    const SizedBox(width: 8),
+                                    AdminStatusBadge(
+                                      label: isPending ? 'Pending' : 'Resolved',
+                                      color: isPending
+                                          ? AdminTheme.statusPending
+                                          : AdminTheme.statusOnline,
+                                      dot: isPending,
                                     ),
-                                  ),
+                                    const Spacer(),
+                                    Text(
+                                      q['created_at']
+                                              ?.toString()
+                                              .split('T')
+                                              .first ??
+                                          '',
+                                      style: AdminTheme.mono(
+                                        color: AdminTheme.mute,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const Spacer(),
+                                const SizedBox(height: 12),
                                 Text(
-                                  q['created_at']?.toString().split('T').first ?? '',
-                                  style: const TextStyle(color: AdminTheme.textMuted, fontSize: 11),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              name.isNotEmpty ? '$name ($email)' : email,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                            if (mitId.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                'MIT ID: $mitId',
-                                style: const TextStyle(color: AdminTheme.textMuted, fontSize: 12),
-                              ),
-                            ],
-                            const SizedBox(height: 8),
-                            Text(
-                              msg,
-                              style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 13),
-                            ),
-                            if (reply.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: AdminTheme.bgDark,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  'Admin Reply: $reply',
-                                  style: const TextStyle(color: AdminTheme.textMuted, fontSize: 12),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AdminTheme.primary,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                  icon: const Icon(Icons.message_rounded, size: 15),
-                                  label: const Text('Send Message'),
-                                  onPressed: () => _showDirectMessageDialog(
-                                    service,
-                                    queryId: id,
-                                    prefillEmail: email,
-                                    targetDeviceId: q['device_id']?.toString(),
-                                    targetUserId: userId,
+                                  name.isNotEmpty ? '$name ($email)' : email,
+                                  style: AdminTheme.sans(
+                                    color: AdminTheme.ink,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14.5,
                                   ),
                                 ),
-                                OutlinedButton.icon(
-                                  icon: const Icon(Icons.email_outlined, size: 15),
-                                  label: const Text('Email'),
-                                  onPressed: () => _launchEmail(email),
-                                ),
-                                if (type == 'forgot_password')
-                                  OutlinedButton.icon(
-                                    icon: const Icon(Icons.lock_reset_rounded, size: 15),
-                                    label: const Text('Reset Password'),
-                                    onPressed: () => _showQuickResetPasswordDialog(
-                                      service,
-                                      email: email,
-                                      userId: userId.isEmpty ? null : userId,
-                                      queryId: id,
+                                if (mitId.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'MIT ID: $mitId',
+                                    style: AdminTheme.mono(
+                                      color: AdminTheme.mute,
+                                      fontSize: 11.5,
                                     ),
                                   ),
-                                TextButton(
-                                  onPressed: () => service.updateSupportQueryStatus(
-                                    id,
-                                    isPending ? 'resolved' : 'pending',
+                                ],
+                                const SizedBox(height: 10),
+                                Text(
+                                  msg,
+                                  style: AdminTheme.sans(
+                                    color: AdminTheme.body,
+                                    fontSize: 13.5,
+                                    height: 1.45,
                                   ),
-                                  child: Text(isPending ? 'Mark Resolved' : 'Reopen'),
+                                ),
+                                if (reply.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: AdminTheme.canvas,
+                                      borderRadius: BorderRadius.circular(
+                                        AdminTheme.radiusButton,
+                                      ),
+                                      border: Border.all(
+                                        color: AdminTheme.hairline,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Admin reply: $reply',
+                                      style: AdminTheme.sans(
+                                        color: AdminTheme.mute,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 14),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 9,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.chat_bubble_outline_rounded,
+                                        size: 15,
+                                      ),
+                                      label: const Text('Reply'),
+                                      onPressed: () => _showDirectMessageDialog(
+                                        service,
+                                        queryId: id,
+                                        prefillEmail: email,
+                                        targetDeviceId:
+                                            q['device_id']?.toString(),
+                                        targetUserId: userId,
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 9,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.email_outlined,
+                                        size: 15,
+                                      ),
+                                      label: const Text('Email'),
+                                      onPressed: () => _launchEmail(email),
+                                    ),
+                                    if (type == 'forgot_password')
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 9,
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.lock_reset_rounded,
+                                          size: 15,
+                                        ),
+                                        label: const Text('Reset PW'),
+                                        onPressed: () =>
+                                            _showQuickResetPasswordDialog(
+                                          service,
+                                          email: email,
+                                          userId:
+                                              userId.isEmpty ? null : userId,
+                                          queryId: id,
+                                        ),
+                                      ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          service.updateSupportQueryStatus(
+                                        id,
+                                        isPending ? 'resolved' : 'pending',
+                                      ),
+                                      child: Text(
+                                        isPending ? 'Mark resolved' : 'Reopen',
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterDropdown({
+    required String value,
+    required List<(String, String)> items,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: AdminTheme.canvasSoft,
+        borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+        border: Border.all(color: AdminTheme.hairline),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: value,
+          dropdownColor: AdminTheme.canvasOverlay,
+          icon: const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: AdminTheme.mute,
+            size: 18,
+          ),
+          style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 13),
+          items: [
+            for (final (v, label) in items)
+              DropdownMenuItem(value: v, child: Text(label)),
+          ],
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
       ),
     );
   }

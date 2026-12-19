@@ -40,7 +40,7 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: AdminTheme.statusOnline.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Icon(Icons.sensors_rounded, color: AdminTheme.statusOnline, size: 24),
               ),
@@ -51,17 +51,17 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                   children: [
                     Text(
                       'Real-Time Active Sessions',
-                      style: GoogleFonts.outfit(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: isDesktop ? 20 : 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        color: AdminTheme.ink,
                       ),
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                     ),
                     Text(
                       'Currently ${service.onlineUsers.length} student(s) active on StudentHub',
-                      style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
+                      style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 12),
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                     ),
@@ -75,20 +75,20 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
           // Search Box
           TextField(
             onChanged: (val) => setState(() => _searchQuery = val),
-            style: const TextStyle(color: Colors.white, fontSize: 14),
+            style: const TextStyle(color: AdminTheme.ink, fontSize: 14),
             decoration: InputDecoration(
               hintText: 'Search online students by name, email, or MIT ID...',
-              hintStyle: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 13),
+              hintStyle: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 13),
               prefixIcon: const Icon(Icons.search, color: AdminTheme.textMuted, size: 20),
               filled: true,
               fillColor: AdminTheme.surfaceCard,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(6),
                 borderSide: const BorderSide(color: AdminTheme.borderDark),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(6),
                 borderSide: const BorderSide(color: AdminTheme.borderDark),
               ),
             ),
@@ -106,11 +106,11 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'No Active Online Students Found',
-                          style: GoogleFonts.outfit(fontSize: 16, color: Colors.white),
+                          style: GoogleFonts.plusJakartaSans(fontSize: 16, color: AdminTheme.ink),
                         ),
                         Text(
                           'When students open the mobile app, their sessions will appear here live.',
-                          style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
+                          style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 12),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -130,7 +130,7 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: AdminTheme.surfaceCard,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: AdminTheme.statusOnline.withValues(alpha: 0.3)),
                         ),
                         child: Row(
@@ -142,9 +142,9 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                                   backgroundColor: AdminTheme.primary.withValues(alpha: 0.3),
                                   child: Text(
                                     user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : 'S',
-                                    style: GoogleFonts.outfit(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      color: AdminTheme.ink,
+                                      fontWeight: FontWeight.w600,
                                       fontSize: 16,
                                     ),
                                   ),
@@ -175,9 +175,9 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                                       Flexible(
                                         child: Text(
                                           user.fullName,
-                                          style: GoogleFonts.inter(
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.white,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontWeight: FontWeight.w600,
+                                            color: AdminTheme.ink,
                                             fontSize: 14,
                                           ),
                                           maxLines: 1,
@@ -193,7 +193,7 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     user.email,
-                                    style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 11),
+                                    style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 11),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -208,10 +208,10 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                                         ),
                                         child: Text(
                                           user.role.toUpperCase(),
-                                          style: GoogleFonts.inter(
+                                          style: GoogleFonts.plusJakartaSans(
                                             color: AdminTheme.primaryLight,
                                             fontSize: 10,
-                                            fontWeight: FontWeight.bold,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ),
@@ -220,7 +220,7 @@ class _OnlineUsersScreenState extends State<OnlineUsersScreen> {
                                         user.lastSeen != null
                                             ? DateFormat('hh:mm a').format(user.lastSeen!.toLocal())
                                             : 'Just now',
-                                        style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 11),
+                                        style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 11),
                                       ),
                                     ],
                                   ),

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../theme/admin_theme.dart';
-import '../services/admin_supabase_service.dart';
+
 import '../models/admin_user_model.dart';
+import '../services/admin_supabase_service.dart';
+import '../theme/admin_theme.dart';
+import '../widgets/admin_components.dart';
 
 class StudentLookupScreen extends StatefulWidget {
   const StudentLookupScreen({super.key});
@@ -17,368 +18,666 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
   AdminUserModel? _selectedStudent;
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _formatRoleName(String roleKey) {
+    switch (roleKey.toLowerCase()) {
+      case 'host':
+      case 'eventhost':
+      case 'event_host':
+        return 'Host';
+      case 'faculty':
+        return 'Faculty';
+      default:
+        return 'Student';
+    }
+  }
+
+  Color _roleColor(String roleKey) {
+    switch (roleKey.toLowerCase()) {
+      case 'faculty':
+        return AdminTheme.purpleAccent;
+      case 'host':
+      case 'eventhost':
+      case 'event_host':
+        return AdminTheme.link;
+      default:
+        return AdminTheme.mute;
+    }
+  }
+
+  void _showDeleteUserDialog(BuildContext context, AdminUserModel user) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              color: AdminTheme.statusDanger,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Permanently remove user',
+                style: AdminTheme.sans(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: AdminTheme.ink,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Are you sure you want to permanently delete ${user.fullName}?',
+                style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 14),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${user.email} · ${user.studentId ?? 'No ID'}',
+                style: AdminTheme.mono(color: AdminTheme.mute, fontSize: 11),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AdminTheme.statusDanger.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+                  border: Border.all(
+                    color: AdminTheme.statusDanger.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  'This action cannot be undone. Their profile will be erased and they will be removed from the User Directory.',
+                  style: AdminTheme.sans(
+                    color: AdminTheme.statusDanger,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AdminTheme.statusDanger,
+              foregroundColor: AdminTheme.onPrimary,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final service =
+                  Provider.of<AdminSupabaseService>(context, listen: false);
+              final deleted = await service.deleteUser(user.id);
+              if (!mounted) return;
+              if (deleted && _selectedStudent?.id == user.id) {
+                setState(() => _selectedStudent = null);
+              }
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      deleted
+                          ? '${user.fullName} permanently removed.'
+                          : 'Delete failed. Account was not removed — check server/network.',
+                    ),
+                    backgroundColor: deleted
+                        ? AdminTheme.statusOnline
+                        : AdminTheme.statusDanger,
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.delete_forever_rounded, size: 16),
+            label: const Text('Permanently delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final service = Provider.of<AdminSupabaseService>(context);
     final isDesktop = MediaQuery.of(context).size.width >= 900;
 
+    final query = _searchController.text.toLowerCase().trim();
     final searchResults = service.allUsers.where((u) {
-      if (_searchController.text.isEmpty) return true;
-      final q = _searchController.text.toLowerCase();
-      return u.fullName.toLowerCase().contains(q) ||
-          u.email.toLowerCase().contains(q) ||
-          (u.studentId?.toLowerCase().contains(q) ?? false) ||
-          (u.branch?.toLowerCase().contains(q) ?? false) ||
-          (u.mobileNumber?.toLowerCase().contains(q) ?? false);
+      if (query.isEmpty) return true;
+      return u.fullName.toLowerCase().contains(query) ||
+          u.email.toLowerCase().contains(query) ||
+          (u.studentId?.toLowerCase().contains(query) ?? false) ||
+          (u.branch?.toLowerCase().contains(query) ?? false) ||
+          (u.mobileNumber?.toLowerCase().contains(query) ?? false);
     }).toList();
 
     return Padding(
-      padding: EdgeInsets.all(isDesktop ? 24.0 : 16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      padding: EdgeInsets.all(isDesktop ? 28.0 : 16.0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1280),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AdminTheme.accentCyan.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
+              AdminPageHeader(
+                title: 'College student inspector',
+                subtitle:
+                    'Inspect enrollment, contact info, and academic details, or permanently remove an account.',
+                trailing: Text(
+                  '${searchResults.length} students',
+                  style: AdminTheme.mono(color: AdminTheme.mute, fontSize: 12),
                 ),
-                child: const Icon(Icons.badge_rounded, color: AdminTheme.accentCyan, size: 24),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'College Student Inspector',
-                      style: GoogleFonts.outfit(fontSize: isDesktop ? 20 : 18, fontWeight: FontWeight.bold, color: Colors.white),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                    Text(
-                      'Search any student to check their MIT ID, Mobile Number, academic details, and verification status.',
-                      style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                  ],
+              const SizedBox(height: 18),
+
+              // Search
+              TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Search name, MIT ID, mobile number, or branch...',
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AdminTheme.mute,
+                    size: 18,
+                  ),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(
+                            Icons.clear_rounded,
+                            color: AdminTheme.mute,
+                            size: 18,
+                          ),
+                          onPressed: () =>
+                              setState(() => _searchController.clear()),
+                        )
+                      : null,
                 ),
+              ),
+              const SizedBox(height: 16),
+
+              Expanded(
+                child: isDesktop
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 4,
+                            child: _buildStudentListPanel(searchResults),
+                          ),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            flex: 5,
+                            child: _selectedStudent != null
+                                ? SingleChildScrollView(
+                                    child: _buildInspectorCard(
+                                      _selectedStudent!,
+                                    ),
+                                  )
+                                : const AdminEmptyState(
+                                    icon: Icons.badge_outlined,
+                                    title: 'Select a student to inspect',
+                                    subtitle:
+                                        'Choose any student from the list to view full profile details or remove the account.',
+                                  ),
+                          ),
+                        ],
+                      )
+                    : SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_selectedStudent != null) ...[
+                              _buildInspectorCard(_selectedStudent!),
+                              const SizedBox(height: 16),
+                            ],
+                            SizedBox(
+                              height: 420,
+                              child: _buildStudentListPanel(searchResults),
+                            ),
+                          ],
+                        ),
+                      ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-
-          // Search Field
-          TextField(
-            controller: _searchController,
-            onChanged: (_) => setState(() {}),
-            style: const TextStyle(color: Colors.white, fontSize: 14),
-            decoration: InputDecoration(
-              hintText: 'Search Name, MIT ID, Mobile No, Dept...',
-              hintStyle: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 13),
-              prefixIcon: const Icon(Icons.search, color: AdminTheme.textMuted, size: 20),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear, color: AdminTheme.textMuted, size: 20),
-                      onPressed: () => setState(() => _searchController.clear()),
-                    )
-                  : null,
-              filled: true,
-              fillColor: AdminTheme.surfaceCard,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AdminTheme.borderDark),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          Expanded(
-            child: isDesktop
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Desktop Left List
-                      Expanded(
-                        flex: 3,
-                        child: _buildStudentListView(searchResults),
-                      ),
-                      const SizedBox(width: 20),
-                      // Desktop Right Inspector Card
-                      Expanded(
-                        flex: 4,
-                        child: _selectedStudent != null
-                            ? _buildInspectorCard(service)
-                            : _buildEmptyStateCard(),
-                      ),
-                    ],
-                  )
-                : SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (_selectedStudent != null) ...[
-                          _buildInspectorCard(service),
-                          const SizedBox(height: 16),
-                        ],
-                        SizedBox(
-                          height: 400,
-                          child: _buildStudentListView(searchResults),
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildStudentListView(List<AdminUserModel> searchResults) {
-    if (searchResults.isEmpty) {
-      return Center(
-        child: Text(
-          'No Students Found',
-          style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 14),
-        ),
-      );
-    }
-
-    return ListView.builder(
-      itemCount: searchResults.length,
-      itemBuilder: (context, index) {
-        final student = searchResults[index];
-        final isSelected = _selectedStudent?.id == student.id;
-
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: InkWell(
-            onTap: () => setState(() => _selectedStudent = student),
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isSelected ? AdminTheme.primary.withValues(alpha: 0.15) : AdminTheme.surfaceCard,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isSelected ? AdminTheme.primary : AdminTheme.borderDark,
-                ),
+  Widget _buildStudentListPanel(List<AdminUserModel> searchResults) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AdminTheme.canvasSoft,
+        borderRadius: BorderRadius.circular(AdminTheme.radiusCard),
+        border: Border.all(color: AdminTheme.hairline),
+      ),
+      child: searchResults.isEmpty
+          ? Center(
+              child: Text(
+                'No matching students found',
+                style: AdminTheme.sans(color: AdminTheme.mute, fontSize: 13),
               ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: AdminTheme.primary.withValues(alpha: 0.3),
-                    child: Text(
-                      student.fullName.isNotEmpty ? student.fullName[0].toUpperCase() : 'S',
-                      style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                student.fullName,
-                                style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
+            )
+          : ListView.separated(
+              padding: EdgeInsets.zero,
+              itemCount: searchResults.length,
+              separatorBuilder: (_, _) => const Divider(
+                height: 1,
+                color: AdminTheme.hairline,
+              ),
+              itemBuilder: (context, index) {
+                final student = searchResults[index];
+                final isSelected = _selectedStudent?.id == student.id;
+
+                return Material(
+                  color: isSelected
+                      ? AdminTheme.canvasRaised
+                      : Colors.transparent,
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedStudent = student),
+                    child: SizedBox(
+                      height: 62,
+                      child: Row(
+                        children: [
+                          // 3px cobalt active indicator matching sidebar
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            width: 3,
+                            height: isSelected ? 36 : 0,
+                            margin: const EdgeInsets.only(right: 11),
+                            decoration: BoxDecoration(
+                              color: AdminTheme.primary,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          CircleAvatar(
+                            radius: 16,
+                            backgroundColor: isSelected
+                                ? AdminTheme.primary
+                                : AdminTheme.canvas,
+                            child: Text(
+                              student.fullName.isNotEmpty
+                                  ? student.fullName[0].toUpperCase()
+                                  : 'S',
+                              style: AdminTheme.sans(
+                                color: AdminTheme.ink,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
                               ),
                             ),
-                            if (student.isVerifiedStudent) ...[
-                              const SizedBox(width: 4),
-                              const Icon(Icons.verified, color: AdminTheme.statusVerified, size: 14),
-                            ],
-                          ],
-                        ),
-                        Text(
-                          '${student.studentId ?? 'No ID'} • ${student.branch ?? 'General'}',
-                          style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 11),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
-                      ],
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        student.fullName,
+                                        style: AdminTheme.sans(
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: AdminTheme.ink,
+                                          fontSize: 13.5,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                      ),
+                                    ),
+                                    if (student.isVerifiedStudent) ...[
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.verified_rounded,
+                                        color: AdminTheme.link,
+                                        size: 13,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${student.studentId ?? 'No ID'} · ${student.branch ?? 'General'}',
+                                  style: AdminTheme.mono(
+                                    color: AdminTheme.mute,
+                                    fontSize: 11,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.only(right: 12),
+                            child: Icon(
+                              Icons.chevron_right_rounded,
+                              color: AdminTheme.mute,
+                              size: 18,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  const Icon(Icons.chevron_right, color: AdminTheme.textMuted, size: 18),
-                ],
-              ),
+                );
+              },
             ),
-          ),
-        );
-      },
     );
   }
 
-  Widget _buildInspectorCard(AdminSupabaseService service) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AdminTheme.surfaceCard,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AdminTheme.borderDark),
+  Widget _buildInspectorCard(AdminUserModel student) {
+    final roleColor = _roleColor(student.role);
+    final isWide = MediaQuery.of(context).size.width >= 560;
+
+    final fields = [
+      _MetaField(
+        label: 'MIT ID / Roll No',
+        value: student.studentId ?? 'Not provided',
+        mono: true,
       ),
+      _MetaField(
+        label: 'Mobile number',
+        value: student.mobileNumber ?? 'Not provided',
+        mono: true,
+      ),
+      _MetaField(
+        label: 'Branch / Department',
+        value: student.branch ?? 'Unassigned',
+      ),
+      _MetaField(
+        label: 'Academic year',
+        value: student.year ?? 'N/A',
+      ),
+    ];
+
+    return AdminSurfaceCard(
+      color: AdminTheme.canvasCard,
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: AdminTheme.primary,
-                child: Text(
-                  _selectedStudent!.fullName.isNotEmpty ? _selectedStudent!.fullName[0].toUpperCase() : 'S',
-                  style: GoogleFonts.outfit(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _selectedStudent!.fullName,
-                      style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
+          // Profile Header
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 26,
+                  backgroundColor: AdminTheme.canvasRaised,
+                  child: Text(
+                    student.fullName.isNotEmpty
+                        ? student.fullName[0].toUpperCase()
+                        : 'S',
+                    style: AdminTheme.sans(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: AdminTheme.ink,
                     ),
-                    Text(
-                      _selectedStudent!.email,
-                      style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              student.fullName,
+                              style: AdminTheme.sans(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: AdminTheme.ink,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          ),
+                          if (student.isVerifiedStudent) ...[
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.verified_rounded,
+                              color: AdminTheme.link,
+                              size: 16,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        student.email,
+                        style: AdminTheme.mono(
+                          color: AdminTheme.mute,
+                          fontSize: 12,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                AdminStatusBadge(
+                  label: student.isBanned ? 'Banned' : 'Active',
+                  color: student.isBanned
+                      ? AdminTheme.statusDanger
+                      : AdminTheme.statusOnline,
+                  dot: true,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AdminTheme.hairline),
+
+          // Metadata Grid
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = isWide ? 2 : 1;
+                    const gap = 12.0;
+                    final tileW =
+                        (constraints.maxWidth - gap * (cols - 1)) / cols;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final f in fields)
+                          SizedBox(
+                            width: tileW,
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AdminTheme.canvas,
+                                borderRadius: BorderRadius.circular(
+                                  AdminTheme.radiusButton,
+                                ),
+                                border: Border.all(color: AdminTheme.hairline),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    f.label,
+                                    style: AdminTheme.sans(
+                                      fontSize: 11,
+                                      color: AdminTheme.mute,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    f.value,
+                                    style: f.mono
+                                        ? AdminTheme.mono(
+                                            fontSize: 13,
+                                            color: AdminTheme.ink,
+                                            fontWeight: FontWeight.w500,
+                                          )
+                                        : AdminTheme.sans(
+                                            fontSize: 13.5,
+                                            color: AdminTheme.ink,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    AdminStatusBadge(
+                      label: 'Role: ${_formatRoleName(student.role)}',
+                      color: roleColor,
+                    ),
+                    AdminStatusBadge(
+                      label: student.isVerifiedStudent
+                          ? 'Verified student'
+                          : 'Unverified',
+                      color: student.isVerifiedStudent
+                          ? AdminTheme.link
+                          : AdminTheme.mute,
+                      icon: student.isVerifiedStudent
+                          ? Icons.verified_outlined
+                          : Icons.help_outline_rounded,
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const Divider(height: 24, color: AdminTheme.borderDark),
-          _buildDetailRow('MIT ID / Roll No', _selectedStudent!.studentId ?? 'Not provided'),
-          _buildDetailRow('Mobile Number', _selectedStudent!.mobileNumber ?? 'Not provided'),
-          _buildDetailRow('Branch / Dept', _selectedStudent!.branch ?? 'Unassigned'),
-          _buildDetailRow('Academic Year', _selectedStudent!.year ?? 'N/A'),
-          _buildDetailRow('App Role', _selectedStudent!.role.toUpperCase()),
-          _buildDetailRow(
-            'Verification Status',
-            _selectedStudent!.isVerifiedStudent ? 'Verified Student' : 'Unverified',
-            isBadge: true,
-            badgeColor: _selectedStudent!.isVerifiedStudent ? AdminTheme.statusVerified : AdminTheme.textMuted,
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _selectedStudent!.isVerifiedStudent
-                    ? AdminTheme.statusDanger
-                    : AdminTheme.statusVerified,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+
+          // Danger Zone Footer (replaces Remove Verification)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+            decoration: const BoxDecoration(
+              color: AdminTheme.canvasSoft,
+              borderRadius: BorderRadius.vertical(
+                bottom: Radius.circular(AdminTheme.radiusCard - 1),
               ),
-              onPressed: () async {
-                final success = await service.toggleVerifyStudent(
-                  _selectedStudent!.id,
-                  _selectedStudent!.isVerifiedStudent,
-                );
-                if (success && mounted) {
-                  setState(() {
-                    _selectedStudent = AdminUserModel.fromMap({
-                      ..._selectedStudent!.toMap(),
-                      'is_verified_student': !_selectedStudent!.isVerifiedStudent,
-                    });
-                  });
-                }
-              },
-              icon: Icon(
-                _selectedStudent!.isVerifiedStudent
-                    ? Icons.remove_moderator_rounded
-                    : Icons.verified_user_rounded,
-                size: 18,
-              ),
-              label: Text(
-                _selectedStudent!.isVerifiedStudent
-                    ? 'Remove Verification'
-                    : 'Grant Verified Status',
-                style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 13),
-                overflow: TextOverflow.ellipsis,
-              ),
+              border: Border(top: BorderSide(color: AdminTheme.hairline)),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Danger zone',
+                      style: AdminTheme.sans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AdminTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Permanently erase this user profile and remove them from the directory.',
+                      style: AdminTheme.sans(
+                        fontSize: 12,
+                        color: AdminTheme.mute,
+                      ),
+                    ),
+                  ],
+                ),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => _showDeleteUserDialog(context, student),
+                    borderRadius:
+                        BorderRadius.circular(AdminTheme.radiusButton),
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: AdminTheme.statusDanger.withValues(alpha: 0.14),
+                        borderRadius:
+                            BorderRadius.circular(AdminTheme.radiusButton),
+                        border: Border.all(
+                          color:
+                              AdminTheme.statusDanger.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.delete_forever_rounded,
+                            size: 16,
+                            color: AdminTheme.statusDanger,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Permanently remove user',
+                            style: AdminTheme.sans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: AdminTheme.statusDanger,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildEmptyStateCard() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AdminTheme.surfaceCard,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AdminTheme.borderDark),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.touch_app_rounded, size: 40, color: AdminTheme.textMuted),
-            const SizedBox(height: 10),
-            Text(
-              'Select a student to inspect',
-              style: GoogleFonts.outfit(color: Colors.white, fontSize: 15),
-            ),
-            Text(
-              'Click any student from the list to view full details.',
-              style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+class _MetaField {
+  final String label;
+  final String value;
+  final bool mono;
 
-  Widget _buildDetailRow(String label, String value, {bool isBadge = false, Color? badgeColor}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12)),
-          const SizedBox(width: 8),
-          if (isBadge)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: (badgeColor ?? AdminTheme.primary).withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                value,
-                style: GoogleFonts.inter(color: badgeColor ?? AdminTheme.primaryLight, fontWeight: FontWeight.bold, fontSize: 11),
-                overflow: TextOverflow.ellipsis,
-              ),
-            )
-          else
-            Flexible(
-              child: Text(
-                value,
-                style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  const _MetaField({
+    required this.label,
+    required this.value,
+    this.mono = false,
+  });
 }

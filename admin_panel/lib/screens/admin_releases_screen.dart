@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/admin_supabase_service.dart';
 import '../theme/admin_theme.dart';
+import '../widgets/admin_components.dart';
 
 class AdminReleasesScreen extends StatefulWidget {
   const AdminReleasesScreen({super.key});
@@ -146,7 +147,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
             SnackBar(
               content: Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded, color: Colors.white),
+                  const Icon(Icons.warning_amber_rounded, color: AdminTheme.ink),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -312,49 +313,19 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Screen Header
-            Row(
+        padding: const EdgeInsets.all(28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1280),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AdminTheme.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.system_update_rounded,
-                    color: AdminTheme.primaryLight,
-                    size: 26,
-                  ),
+                const AdminPageHeader(
+                  title: 'App releases',
+                  subtitle:
+                      'Deploy over-the-air APK updates directly to all StudentHub user devices.',
                 ),
-                const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'App Releases & OTA Updates',
-                      style: GoogleFonts.inter(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      'Deploy Over-The-Air APK updates directly to all StudentHub user devices',
-                      style: GoogleFonts.inter(
-                        fontSize: 13,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 28),
+                const SizedBox(height: 22),
 
             // Main 2-Column Content Layout (Upload Form & History)
             LayoutBuilder(
@@ -382,6 +353,8 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
               },
             ),
           ],
+            ),
+          ),
         ),
       ),
     );
@@ -391,8 +364,8 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: AdminTheme.surfaceCard,
-        borderRadius: BorderRadius.circular(20),
+        color: AdminTheme.canvasCard,
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AdminTheme.borderDark),
       ),
       child: Form(
@@ -402,10 +375,10 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
           children: [
             Text(
               'Publish New App Release',
-              style: GoogleFonts.inter(
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                color: AdminTheme.ink,
               ),
             ),
             const SizedBox(height: 18),
@@ -418,7 +391,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                 decoration: BoxDecoration(
                   color: AdminTheme.surfaceDark,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: _selectedFileName != null
                         ? AdminTheme.primaryLight
@@ -436,24 +409,24 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                       size: 40,
                       color: _selectedFileName != null
                           ? AdminTheme.primaryLight
-                          : Colors.white54,
+                          : AdminTheme.mute,
                     ),
                     const SizedBox(height: 10),
                     Text(
                       _selectedFileName ?? 'Click to Select Release APK File (.apk)',
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: _selectedFileName != null
                             ? Colors.white
-                            : Colors.white70,
+                            : AdminTheme.body,
                       ),
                     ),
                     if (_selectedFileName != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         'Size: ${_formatBytes(_selectedFileSize)}',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           color: AdminTheme.primaryLight,
                         ),
@@ -471,14 +444,14 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _versionNameCtrl,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: AdminTheme.ink),
                     decoration: InputDecoration(
                       labelText: 'Version Name (e.g. 1.4.1)',
                       labelStyle: const TextStyle(color: Colors.white60),
                       filled: true,
                       fillColor: AdminTheme.surfaceDark,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(6),
                         borderSide: const BorderSide(color: AdminTheme.borderDark),
                       ),
                     ),
@@ -491,14 +464,14 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                   child: TextFormField(
                     controller: _versionCodeCtrl,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: AdminTheme.ink),
                     decoration: InputDecoration(
                       labelText: 'Version Code (e.g. 34)',
                       labelStyle: const TextStyle(color: Colors.white60),
                       filled: true,
                       fillColor: AdminTheme.surfaceDark,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(6),
                         borderSide: const BorderSide(color: AdminTheme.borderDark),
                       ),
                     ),
@@ -514,14 +487,14 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
             TextFormField(
               controller: _releaseNotesCtrl,
               maxLines: 4,
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(color: AdminTheme.ink),
               decoration: InputDecoration(
                 labelText: 'Release Notes (What\'s New)',
                 labelStyle: const TextStyle(color: Colors.white60),
                 filled: true,
                 fillColor: AdminTheme.surfaceDark,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(6),
                   borderSide: const BorderSide(color: AdminTheme.borderDark),
                 ),
               ),
@@ -535,10 +508,10 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
               contentPadding: EdgeInsets.zero,
               title: Text(
                 'Mandatory Update (Forces user to install)',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
+                  color: AdminTheme.ink,
                 ),
               ),
               value: _isMandatory,
@@ -559,7 +532,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
               Center(
                 child: Text(
                   'Uploading APK package to CDN storage... ${(_uploadProgress * 100).toInt()}%',
-                  style: GoogleFonts.inter(fontSize: 12, color: Colors.white70),
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AdminTheme.body),
                 ),
               ),
               const SizedBox(height: 16),
@@ -572,9 +545,9 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AdminTheme.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AdminTheme.ink,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                 ),
                 onPressed: _isUploading ? null : _publishRelease,
@@ -584,15 +557,15 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: AdminTheme.ink,
                         ),
                       )
                     : const Icon(Icons.rocket_launch_rounded, size: 20),
                 label: Text(
                   _isUploading ? 'Publishing Release...' : 'Publish Release & Broadcast',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -608,7 +581,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: AdminTheme.surfaceCard,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AdminTheme.borderDark),
       ),
       child: Column(
@@ -619,15 +592,15 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
             children: [
               Text(
                 'Published Releases',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  color: AdminTheme.ink,
                 ),
               ),
               IconButton(
                 onPressed: _fetchReleases,
-                icon: const Icon(Icons.refresh, color: Colors.white70),
+                icon: const Icon(Icons.refresh, color: AdminTheme.body),
                 tooltip: 'Refresh',
               ),
             ],
@@ -651,7 +624,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                     const SizedBox(height: 10),
                     Text(
                       'No releases published yet',
-                      style: GoogleFonts.inter(color: Colors.white54),
+                      style: GoogleFonts.plusJakartaSans(color: AdminTheme.mute),
                     ),
                   ],
                 ),
@@ -696,9 +669,9 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                           ),
                           child: Text(
                             'v$versionName ($versionCode)',
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w600,
                               color: AdminTheme.primaryLight,
                             ),
                           ),
@@ -718,12 +691,12 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                           ),
                           child: Text(
                             isActive ? 'IN STORAGE' : 'ARCHIVED',
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: 10,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w600,
                               color: isActive
                                   ? AdminTheme.statusOnline
-                                  : Colors.white54,
+                                  : AdminTheme.mute,
                             ),
                           ),
                         ),
@@ -740,9 +713,9 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                             ),
                             child: Text(
                               'MANDATORY',
-                              style: GoogleFonts.inter(
+                              style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                                 color: AdminTheme.statusDanger,
                               ),
                             ),
@@ -750,9 +723,9 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                         const Spacer(),
                         Text(
                           '$dateStr • ${_formatBytes(sizeBytes)}',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
-                            color: Colors.white54,
+                            color: AdminTheme.mute,
                           ),
                         ),
                       ],
@@ -760,9 +733,9 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                     const SizedBox(height: 8),
                     Text(
                       rel['release_notes'] ?? '',
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
-                        color: Colors.white70,
+                        color: AdminTheme.body,
                         height: 1.4,
                       ),
                     ),

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import '../config/supabase_config.dart';
 import '../services/admin_session.dart';
@@ -20,13 +19,12 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   final _passwordController = TextEditingController();
   final _passwordFocusNode = FocusNode();
   bool _isLoading = false;
+  bool _obscurePassword = true;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    // Auto-restore a valid 1-day session so refresh / browser reopen skips
-    // the login screen entirely.
     final session = AdminSession.read();
     if (session != null && (session['userId'] ?? '').isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -51,15 +49,14 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     super.dispose();
   }
 
-  /// Verifies the admin email + password against the server (bcrypt hash in
-  /// `profile_credentials` + admin role check). No credentials exist in this
-  /// codebase; the panel only receives an ok/user_id from the server.
   Future<void> _login() async {
     final email = _adminIdController.text.trim();
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      setState(() => _errorMessage = 'Please enter both Admin Email and Password.');
+      setState(
+        () => _errorMessage = 'Please enter both admin email and password.',
+      );
       return;
     }
 
@@ -109,19 +106,22 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
         }
       } catch (_) {}
 
-      String message = 'Invalid Admin Email or Password. Please check credentials.';
+      String message =
+          'Invalid admin email or password. Please check credentials.';
       if (res.statusCode == 401) {
         if (serverError == 'wrong_password') {
           message = 'Wrong password. Please try again.';
         } else {
-          message = 'Admin service unauthorized. Check PUSH_SECRET configuration.';
+          message =
+              'Admin service unauthorized. Check PUSH_SECRET configuration.';
         }
       } else if (res.statusCode == 403) {
         message = 'This account does not have admin access.';
       } else if (res.statusCode == 404) {
         message = 'Account not found. Please check the email.';
       } else if (res.statusCode == 500) {
-        message = 'Admin service unavailable (${res.statusCode}). Try again later.';
+        message =
+            'Admin service unavailable (${res.statusCode}). Try again later.';
       }
       if (mounted) {
         setState(() {
@@ -134,7 +134,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Cannot reach the admin service. Check your connection.';
+          _errorMessage =
+              'Cannot reach the admin service. Check your connection.';
         });
       }
     }
@@ -142,173 +143,248 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final isNarrow = width < 460;
+
     return Scaffold(
-      backgroundColor: AdminTheme.bgDark,
-      body: Center(
-        child: Container(
-          width: 420,
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            color: AdminTheme.surfaceDark,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AdminTheme.borderDark),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 30,
-                offset: const Offset(0, 10),
-              )
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0030B0).withValues(alpha: 0.45),
-                      blurRadius: 20,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: Image.asset(
-                    'assets/images/app_logo.png',
-                    width: 72,
-                    height: 72,
-                    fit: BoxFit.cover,
-                  ),
-                ),
+      backgroundColor: AdminTheme.canvas,
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          color: AdminTheme.canvas,
+          gradient: AdminTheme.heroGlowGradient,
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: isNarrow ? 16 : 24,
+                vertical: 32,
               ),
-              const SizedBox(height: 18),
-              RichText(
-                textAlign: TextAlign.center,
-                text: TextSpan(
-                  style: GoogleFonts.outfit(
-                    fontSize: 26,
-                    color: Colors.white,
-                    letterSpacing: -0.3,
-                  ),
-                  children: const [
-                    TextSpan(
-                      text: 'Student',
-                      style: TextStyle(fontWeight: FontWeight.w400, color: Colors.white),
-                    ),
-                    TextSpan(
-                      text: 'Hub',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF60A5FA)),
-                    ),
-                    TextSpan(
-                      text: ' Admin',
-                      style: TextStyle(fontWeight: FontWeight.w300, color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Control Center Login',
-                style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 28),
-
-              if (_errorMessage != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AdminTheme.statusDanger.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AdminTheme.statusDanger.withValues(alpha: 0.4)),
-                  ),
-                  child: Text(
-                    _errorMessage!,
-                    style: GoogleFonts.inter(color: AdminTheme.statusDanger, fontSize: 12),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              AutofillGroup(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    TextField(
-                      controller: _adminIdController,
-                      style: const TextStyle(color: Colors.white),
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [
-                        AutofillHints.username,
-                        AutofillHints.email,
-                      ],
-                      onSubmitted: (_) => _passwordFocusNode.requestFocus(),
-                      decoration: InputDecoration(
-                        labelText: 'Admin Email',
-                        hintText: 'admin@example.com',
-                        labelStyle:
-                            GoogleFonts.inter(color: AdminTheme.textMuted),
-                        hintStyle: GoogleFonts.inter(
-                            color: AdminTheme.textMuted.withValues(alpha: 0.5)),
-                        prefixIcon: const Icon(Icons.badge_outlined,
-                            color: AdminTheme.textMuted),
-                        filled: true,
-                        fillColor: AdminTheme.surfaceCard,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                    // Brand mark
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AdminTheme.radiusLg),
+                      child: Image.asset(
+                        'assets/images/app_logo.png',
+                        width: 56,
+                        height: 56,
+                        fit: BoxFit.cover,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _passwordController,
-                      focusNode: _passwordFocusNode,
-                      obscureText: true,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.password],
-                      onSubmitted: (_) {
-                        if (!_isLoading) _login();
-                      },
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        labelStyle:
-                            GoogleFonts.inter(color: AdminTheme.textMuted),
-                        prefixIcon: const Icon(Icons.lock_outline_rounded,
-                            color: AdminTheme.textMuted),
-                        filled: true,
-                        fillColor: AdminTheme.surfaceCard,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Sign in to StudentHub',
+                      textAlign: TextAlign.center,
+                      style: AdminTheme.sans(
+                        fontSize: isNarrow ? 24 : 28,
+                        fontWeight: FontWeight.w600,
+                        color: AdminTheme.ink,
+                        height: 1.25,
                       ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Administrator control center',
+                      textAlign: TextAlign.center,
+                      style: AdminTheme.sans(
+                        fontSize: 14,
+                        color: AdminTheme.mute,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Error banner
+                    if (_errorMessage != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AdminTheme.statusDanger.withValues(alpha: 0.12),
+                          borderRadius:
+                              BorderRadius.circular(AdminTheme.radiusButton),
+                          border: Border.all(
+                            color:
+                                AdminTheme.statusDanger.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              color: AdminTheme.statusDanger,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _errorMessage!,
+                                style: AdminTheme.sans(
+                                  color: AdminTheme.ink,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Auth Card (`ex-auth-form-card`: canvas-soft, 8px radius, 1px hairline)
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.all(isNarrow ? 20 : 28),
+                      decoration: BoxDecoration(
+                        color: AdminTheme.canvasSoft,
+                        borderRadius:
+                            BorderRadius.circular(AdminTheme.radiusCard),
+                        border: Border.all(color: AdminTheme.hairline),
+                      ),
+                      child: AutofillGroup(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Admin email',
+                              style: AdminTheme.sans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AdminTheme.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: _adminIdController,
+                              style: AdminTheme.sans(
+                                color: AdminTheme.ink,
+                                fontSize: 14,
+                              ),
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [
+                                AutofillHints.username,
+                                AutofillHints.email,
+                              ],
+                              onSubmitted: (_) =>
+                                  _passwordFocusNode.requestFocus(),
+                              decoration: const InputDecoration(
+                                hintText: 'admin@example.com',
+                                prefixIcon: Icon(
+                                  Icons.mail_outline_rounded,
+                                  color: AdminTheme.mute,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Password',
+                              style: AdminTheme.sans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AdminTheme.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: _passwordController,
+                              focusNode: _passwordFocusNode,
+                              style: AdminTheme.sans(
+                                color: AdminTheme.ink,
+                                fontSize: 14,
+                              ),
+                              obscureText: _obscurePassword,
+                              enableSuggestions: false,
+                              autocorrect: false,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.password],
+                              onSubmitted: (_) {
+                                if (!_isLoading) _login();
+                              },
+                              decoration: InputDecoration(
+                                hintText: 'Enter your password',
+                                prefixIcon: const Icon(
+                                  Icons.lock_outline_rounded,
+                                  color: AdminTheme.mute,
+                                  size: 18,
+                                ),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    color: AdminTheme.mute,
+                                    size: 18,
+                                  ),
+                                  tooltip: _obscurePassword
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            SizedBox(
+                              height: 40,
+                              child: ElevatedButton(
+                                onPressed: _isLoading ? null : _login,
+                                child: _isLoading
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          color: AdminTheme.onPrimary,
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(
+                                        'Sign in',
+                                        style: AdminTheme.sans(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w400,
+                                          color: AdminTheme.onPrimary,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.shield_outlined,
+                          size: 14,
+                          color: AdminTheme.mute,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Server-verified admin session · 24h expiry',
+                          style: AdminTheme.sans(
+                            fontSize: 12,
+                            color: AdminTheme.mute,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AdminTheme.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: _isLoading ? null : _login,
-                  child: _isLoading
-                      ? const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
-                      : Text(
-                          'Sign In to Dashboard',
-                          style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import '../theme/admin_theme.dart';
-import '../services/admin_supabase_service.dart';
+import 'package:provider/provider.dart';
+
 import '../models/role_request_model.dart';
+import '../services/admin_supabase_service.dart';
+import '../theme/admin_theme.dart';
+import '../widgets/admin_components.dart';
 
 class RoleRequestsScreen extends StatefulWidget {
   const RoleRequestsScreen({super.key});
@@ -22,15 +23,32 @@ class _RoleRequestsScreenState extends State<RoleRequestsScreen> {
         return 'Student';
       case 'host':
       case 'eventhost':
+      case 'event_host':
         return 'Host';
       case 'faculty':
         return 'Faculty';
       default:
+        if (roleKey.isEmpty) return 'Student';
         return roleKey[0].toUpperCase() + roleKey.substring(1);
     }
   }
 
-  void _showReviewDialog(BuildContext context, RoleRequestModel req, bool approve) {
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'approved':
+        return AdminTheme.statusOnline;
+      case 'rejected':
+        return AdminTheme.statusDanger;
+      default:
+        return AdminTheme.statusPending;
+    }
+  }
+
+  void _showReviewDialog(
+    BuildContext context,
+    RoleRequestModel req,
+    bool approve,
+  ) {
     final noteController = TextEditingController(
       text: approve ? 'Role approved by Admin.' : 'Role request rejected.',
     );
@@ -39,48 +57,65 @@ class _RoleRequestsScreenState extends State<RoleRequestsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          approve ? 'Approve Role Application' : 'Reject Role Application',
-          style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.bold),
+          approve ? 'Approve role application' : 'Reject role application',
+          style: AdminTheme.sans(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: AdminTheme.ink,
+          ),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Applicant: ${req.userName} (${req.userEmail})',
-              style: GoogleFonts.inter(color: Colors.white70, fontSize: 13),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Target Role: ${_formatRoleName(req.requestedRole)}',
-              style: GoogleFonts.inter(color: AdminTheme.accentCyan, fontWeight: FontWeight.bold, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: noteController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: 'Review Note / Reason',
-                labelStyle: GoogleFonts.inter(color: AdminTheme.textMuted),
-                filled: true,
-                fillColor: AdminTheme.bgDark,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                req.userName,
+                style: AdminTheme.sans(
+                  color: AdminTheme.ink,
+                  fontWeight: FontWeight.w500,
+                  fontSize: 14,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                req.userEmail,
+                style: AdminTheme.mono(color: AdminTheme.mute, fontSize: 11),
+              ),
+              const SizedBox(height: 10),
+              AdminStatusBadge(
+                label: 'Target role: ${_formatRoleName(req.requestedRole)}',
+                color: AdminTheme.link,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: noteController,
+                style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 14),
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Review note / reason',
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: GoogleFonts.inter(color: AdminTheme.textMuted)),
+            child: const Text('Cancel'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: approve ? AdminTheme.statusOnline : AdminTheme.statusDanger,
+              backgroundColor: approve
+                  ? AdminTheme.successMuted
+                  : AdminTheme.statusDanger,
+              foregroundColor: AdminTheme.onPrimary,
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final service = Provider.of<AdminSupabaseService>(context, listen: false);
+              final service =
+                  Provider.of<AdminSupabaseService>(context, listen: false);
               final success = await service.reviewRoleRequest(
                 requestId: req.id,
                 userId: req.userId,
@@ -94,18 +129,17 @@ class _RoleRequestsScreenState extends State<RoleRequestsScreen> {
                   SnackBar(
                     content: Text(
                       success
-                          ? 'Role request updated successfully!'
+                          ? 'Role request updated successfully.'
                           : 'Failed to update role request.',
                     ),
-                    backgroundColor: success ? AdminTheme.statusOnline : AdminTheme.statusDanger,
+                    backgroundColor: success
+                        ? AdminTheme.statusOnline
+                        : AdminTheme.statusDanger,
                   ),
                 );
               }
             },
-            child: Text(
-              approve ? 'Confirm Approve' : 'Confirm Reject',
-              style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.bold),
-            ),
+            child: Text(approve ? 'Confirm approve' : 'Confirm reject'),
           ),
         ],
       ),
@@ -117,217 +151,317 @@ class _RoleRequestsScreenState extends State<RoleRequestsScreen> {
     final service = Provider.of<AdminSupabaseService>(context);
     final isDesktop = MediaQuery.of(context).size.width >= 900;
 
+    final pendingCount =
+        service.roleRequests.where((r) => r.status == 'pending').length;
+    final approvedCount =
+        service.roleRequests.where((r) => r.status == 'approved').length;
+    final rejectedCount =
+        service.roleRequests.where((r) => r.status == 'rejected').length;
+
     final filtered = service.roleRequests.where((r) {
       if (_selectedFilter == 'all') return true;
       return r.status == _selectedFilter;
     }).toList();
 
     return Padding(
-      padding: EdgeInsets.all(isDesktop ? 24.0 : 16.0),
+      padding: EdgeInsets.all(isDesktop ? 28.0 : 16.0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1280),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AdminPageHeader(
+                title: 'Role applications',
+                subtitle:
+                    'Review student requests for Host or Faculty privileges and send instant decisions.',
+                trailing: _buildSegmentedTabs(
+                  pendingCount: pendingCount,
+                  approvedCount: approvedCount,
+                  rejectedCount: rejectedCount,
+                  allCount: service.roleRequests.length,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              Expanded(
+                child: filtered.isEmpty
+                    ? AdminEmptyState(
+                        icon: Icons.assignment_turned_in_outlined,
+                        title: _selectedFilter == 'pending'
+                            ? 'All caught up'
+                            : 'No $_selectedFilter role requests',
+                        subtitle: _selectedFilter == 'pending'
+                            ? 'There are no pending role applications waiting for review.'
+                            : 'Switch tabs above to inspect other applications.',
+                      )
+                    : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) =>
+                            _buildRequestCard(filtered[index], isDesktop),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSegmentedTabs({
+    required int pendingCount,
+    required int approvedCount,
+    required int rejectedCount,
+    required int allCount,
+  }) {
+    final items = [
+      ('pending', 'Pending ($pendingCount)'),
+      ('approved', 'Approved ($approvedCount)'),
+      ('rejected', 'Rejected ($rejectedCount)'),
+      ('all', 'All ($allCount)'),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: AdminTheme.canvasSoft,
+          borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+          border: Border.all(color: AdminTheme.hairline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (key, label) in items)
+              GestureDetector(
+                onTap: () => setState(() => _selectedFilter = key),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _selectedFilter == key
+                        ? AdminTheme.canvasRaised
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    label,
+                    style: AdminTheme.sans(
+                      fontSize: 12,
+                      fontWeight: _selectedFilter == key
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: _selectedFilter == key
+                          ? AdminTheme.ink
+                          : AdminTheme.mute,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRequestCard(RoleRequestModel req, bool isDesktop) {
+    final sColor = _statusColor(req.status);
+    final isPending = req.status == 'pending';
+
+    return AdminSurfaceCard(
+      color: AdminTheme.canvasCard,
+      padding: EdgeInsets.all(isDesktop ? 20 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Responsive Filter Row
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 12,
+          Row(
             children: [
-              Text(
-                'Role Applications Queue',
-                style: GoogleFonts.outfit(fontSize: isDesktop ? 20 : 18, fontWeight: FontWeight.bold, color: Colors.white),
+              CircleAvatar(
+                radius: 19,
+                backgroundColor: AdminTheme.canvasRaised,
+                child: Text(
+                  req.userName.isNotEmpty
+                      ? req.userName[0].toUpperCase()
+                      : 'A',
+                  style: AdminTheme.sans(
+                    color: AdminTheme.ink,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      req.userName,
+                      style: AdminTheme.sans(
+                        fontWeight: FontWeight.w600,
+                        color: AdminTheme.ink,
+                        fontSize: 15,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      req.userEmail,
+                      style: AdminTheme.mono(
+                        color: AdminTheme.mute,
+                        fontSize: 11.5,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  _buildFilterChip('pending', 'Pending (${service.roleRequests.where((r) => r.status == 'pending').length})'),
-                  _buildFilterChip('approved', 'Approved'),
-                  _buildFilterChip('rejected', 'Rejected'),
-                  _buildFilterChip('all', 'All'),
+                  AdminStatusBadge(
+                    label: _formatRoleName(req.requestedRole),
+                    color: AdminTheme.link,
+                  ),
+                  AdminStatusBadge(
+                    label: req.status[0].toUpperCase() +
+                        req.status.substring(1),
+                    color: sColor,
+                    dot: isPending,
+                  ),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 20),
-
-          // List
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.assignment_turned_in_rounded, size: 48, color: AdminTheme.textMuted),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No ${_selectedFilter.toUpperCase()} Role Requests',
-                          style: GoogleFonts.outfit(fontSize: 16, color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final req = filtered[index];
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 14),
-                        padding: EdgeInsets.all(isDesktop ? 20.0 : 16.0),
-                        decoration: BoxDecoration(
-                          color: AdminTheme.surfaceCard,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AdminTheme.borderDark),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Header Row / Wrap
-                            Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 12,
-                              runSpacing: 10,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    CircleAvatar(
-                                      backgroundColor: AdminTheme.primary.withValues(alpha: 0.2),
-                                      child: Text(
-                                        req.userName.isNotEmpty ? req.userName[0].toUpperCase() : 'A',
-                                        style: GoogleFonts.outfit(color: AdminTheme.primaryLight, fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Flexible(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            req.userName,
-                                            style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 15),
-                                            overflow: TextOverflow.ellipsis,
-                                            maxLines: 1,
-                                          ),
-                                          Text(
-                                            req.userEmail,
-                                            style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
-                                            overflow: TextOverflow.ellipsis,
-                                            maxLines: 1,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: req.status == 'approved'
-                                        ? AdminTheme.statusOnline.withValues(alpha: 0.2)
-                                        : req.status == 'rejected'
-                                            ? AdminTheme.statusDanger.withValues(alpha: 0.2)
-                                            : AdminTheme.statusPending.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    'Requested: ${_formatRoleName(req.requestedRole)}',
-                                    style: GoogleFonts.inter(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                      color: req.status == 'approved'
-                                          ? AdminTheme.statusOnline
-                                          : req.status == 'rejected'
-                                              ? AdminTheme.statusDanger
-                                              : AdminTheme.statusPending,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Reason / Notes:',
-                              style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 11, fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AdminTheme.bgDark,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                req.reason,
-                                style: GoogleFonts.inter(color: Colors.white70, fontSize: 13),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            // Footer Action Row / Wrap
-                            Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 12,
-                              runSpacing: 10,
-                              children: [
-                                Text(
-                                  'Applied: ${DateFormat('MMM dd, yyyy • hh:mm a').format(req.createdAt)}',
-                                  style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 11),
-                                ),
-                                if (req.status == 'pending')
-                                  Wrap(
-                                    spacing: 8,
-                                    children: [
-                                      OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: AdminTheme.statusDanger,
-                                          side: const BorderSide(color: AdminTheme.statusDanger),
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                        ),
-                                        onPressed: () => _showReviewDialog(context, req, false),
-                                        icon: const Icon(Icons.close_rounded, size: 16),
-                                        label: const Text('Reject', style: TextStyle(fontSize: 12)),
-                                      ),
-                                      ElevatedButton.icon(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AdminTheme.statusOnline,
-                                          foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                        ),
-                                        onPressed: () => _showReviewDialog(context, req, true),
-                                        icon: const Icon(Icons.check_rounded, size: 16),
-                                        label: const Text('Approve Role', style: TextStyle(fontSize: 12)),
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AdminTheme.canvas,
+              borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+              border: Border.all(color: AdminTheme.hairline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'REASON / NOTES',
+                  style: AdminTheme.sans(
+                    color: AdminTheme.mute,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
                   ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  req.reason.trim().isEmpty
+                      ? 'No additional notes provided.'
+                      : req.reason,
+                  style: AdminTheme.sans(
+                    color: AdminTheme.body,
+                    fontSize: 13.5,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.schedule_rounded,
+                    size: 14,
+                    color: AdminTheme.mute,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    DateFormat('MMM dd, yyyy · hh:mm a').format(req.createdAt),
+                    style: AdminTheme.mono(
+                      color: AdminTheme.mute,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+              if (isPending)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _actionPill(
+                      label: 'Reject',
+                      icon: Icons.close_rounded,
+                      color: AdminTheme.statusDanger,
+                      onTap: () => _showReviewDialog(context, req, false),
+                    ),
+                    const SizedBox(width: 8),
+                    _actionPill(
+                      label: 'Approve',
+                      icon: Icons.check_rounded,
+                      color: AdminTheme.statusOnline,
+                      onTap: () => _showReviewDialog(context, req, true),
+                    ),
+                  ],
+                ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildFilterChip(String key, String label) {
-    final isSelected = _selectedFilter == key;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) => setState(() => _selectedFilter = key),
-      selectedColor: AdminTheme.primary,
-      backgroundColor: AdminTheme.surfaceCard,
-      labelStyle: GoogleFonts.inter(
-        color: isSelected ? Colors.white : AdminTheme.textMuted,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        fontSize: 12,
+  Widget _actionPill({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+            border: Border.all(color: color.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AdminTheme.sans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

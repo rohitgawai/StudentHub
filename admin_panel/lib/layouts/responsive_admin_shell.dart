@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../theme/admin_theme.dart';
+import '../widgets/admin_components.dart';
 import '../services/admin_supabase_service.dart';
 import '../services/admin_session.dart';
 import '../screens/dashboard_screen.dart';
@@ -11,7 +11,6 @@ import '../screens/role_requests_screen.dart';
 import '../screens/student_lookup_screen.dart';
 import '../screens/user_directory_screen.dart';
 import '../screens/admins_screen.dart';
-import '../screens/role_removals_screen.dart';
 import '../screens/content_moderation_screen.dart';
 import '../screens/broadcast_screen.dart';
 import '../screens/queries_screen.dart';
@@ -26,11 +25,33 @@ enum AdminTab {
   studentLookup,
   userDirectory,
   admins,
-  roleRemovals,
   contentModeration,
   broadcast,
   queries,
   appReleases,
+}
+
+class _NavItemSpec {
+  final AdminTab tab;
+  final IconData icon;
+  final String label;
+  final int Function(AdminSupabaseService s)? badgeCount;
+  final Color Function()? badgeColor;
+
+  const _NavItemSpec({
+    required this.tab,
+    required this.icon,
+    required this.label,
+    this.badgeCount,
+    this.badgeColor,
+  });
+}
+
+class _NavGroupSpec {
+  final String title;
+  final List<_NavItemSpec> items;
+
+  const _NavGroupSpec({required this.title, required this.items});
 }
 
 class ResponsiveAdminShell extends StatefulWidget {
@@ -50,6 +71,97 @@ class ResponsiveAdminShell extends StatefulWidget {
 
 class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
   AdminTab _currentTab = AdminTab.dashboard;
+  bool _isCollapsed = false;
+
+  static final List<_NavGroupSpec> _navGroups = [
+    _NavGroupSpec(
+      title: 'Overview',
+      items: [
+        const _NavItemSpec(
+          tab: AdminTab.dashboard,
+          icon: Icons.dashboard_outlined,
+          label: 'Dashboard',
+        ),
+        const _NavItemSpec(
+          tab: AdminTab.analytics,
+          icon: Icons.insights_outlined,
+          label: 'Analytics',
+        ),
+        _NavItemSpec(
+          tab: AdminTab.onlineUsers,
+          icon: Icons.sensors_rounded,
+          label: 'Online users',
+          badgeCount: (s) => s.onlineUsers.length,
+          badgeColor: () => AdminTheme.statusOnline,
+        ),
+      ],
+    ),
+    _NavGroupSpec(
+      title: 'People & Roles',
+      items: [
+        _NavItemSpec(
+          tab: AdminTab.roleRequests,
+          icon: Icons.verified_user_outlined,
+          label: 'Role requests',
+          badgeCount: (s) =>
+              s.roleRequests.where((r) => r.status == 'pending').length,
+          badgeColor: () => AdminTheme.statusPending,
+        ),
+        const _NavItemSpec(
+          tab: AdminTab.studentLookup,
+          icon: Icons.badge_outlined,
+          label: 'Student lookup',
+        ),
+        const _NavItemSpec(
+          tab: AdminTab.userDirectory,
+          icon: Icons.people_outline_rounded,
+          label: 'User directory',
+        ),
+        _NavItemSpec(
+          tab: AdminTab.admins,
+          icon: Icons.admin_panel_settings_outlined,
+          label: 'Admins',
+          badgeCount: (s) => s.admins.length,
+          badgeColor: () => AdminTheme.hairlineStrong,
+        ),
+      ],
+    ),
+    _NavGroupSpec(
+      title: 'Safety & Comms',
+      items: [
+        _NavItemSpec(
+          tab: AdminTab.contentModeration,
+          icon: Icons.gavel_outlined,
+          label: 'Moderation',
+          badgeCount: (s) =>
+              s.reportedPosts.where((r) => r.status == 'pending').length,
+          badgeColor: () => AdminTheme.statusDanger,
+        ),
+        const _NavItemSpec(
+          tab: AdminTab.broadcast,
+          icon: Icons.campaign_outlined,
+          label: 'Broadcasts',
+        ),
+        _NavItemSpec(
+          tab: AdminTab.queries,
+          icon: Icons.support_agent_outlined,
+          label: 'Queries',
+          badgeCount: (s) => s.pendingQueriesCount,
+          badgeColor: () => AdminTheme.statusDanger,
+        ),
+      ],
+    ),
+    const _NavGroupSpec(
+      title: 'System',
+      items: [
+        _NavItemSpec(
+          tab: AdminTab.appReleases,
+          icon: Icons.system_update_outlined,
+          label: 'App releases',
+        ),
+      ],
+    ),
+  ];
 
   @override
   void initState() {
@@ -65,8 +177,6 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
     });
   }
 
-  /// Returns to the login screen and clears the persisted 1-day session, so
-  /// the next launch requires a fresh server-verified login.
   void _logout() {
     AdminSession.clear();
     Navigator.of(context).pushAndRemoveUntil(
@@ -75,10 +185,21 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
     );
   }
 
+  void _refreshAll(AdminSupabaseService service) {
+    service.refreshOnlinePresence();
+    service.fetchUsers();
+    service.fetchAdmins();
+    service.fetchRoleRequests();
+    service.fetchReportedContent();
+    service.fetchSupportQueries();
+  }
+
   Widget _buildTabScreen() {
     switch (_currentTab) {
       case AdminTab.dashboard:
-        return DashboardScreen(onNavigate: (tab) => setState(() => _currentTab = tab));
+        return DashboardScreen(
+          onNavigate: (tab) => setState(() => _currentTab = tab),
+        );
       case AdminTab.analytics:
         return const AnalyticsScreen();
       case AdminTab.onlineUsers:
@@ -91,8 +212,6 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
         return const UserDirectoryScreen();
       case AdminTab.admins:
         return const AdminsScreen();
-      case AdminTab.roleRemovals:
-        return const RoleRemovalsScreen();
       case AdminTab.contentModeration:
         return const ContentModerationScreen();
       case AdminTab.broadcast:
@@ -107,39 +226,38 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
   String _getTabTitle(AdminTab tab) {
     switch (tab) {
       case AdminTab.dashboard:
-        return 'Dashboard Overview';
+        return 'Dashboard overview';
       case AdminTab.analytics:
-        return 'Campus & Community Analytics';
+        return 'Campus analytics';
       case AdminTab.onlineUsers:
-        return 'Live Online Active Users';
+        return 'Live online users';
       case AdminTab.roleRequests:
-        return 'Student Role Applications';
+        return 'Role applications';
       case AdminTab.studentLookup:
-        return 'Student College Lookup';
+        return 'Student lookup';
       case AdminTab.userDirectory:
-        return 'User & Privilege Directory';
+        return 'User directory';
       case AdminTab.admins:
-        return 'Admin Accounts';
-      case AdminTab.roleRemovals:
-        return 'Role Removals Management';
+        return 'Admin accounts';
       case AdminTab.contentModeration:
-        return 'Content & Post Moderation';
+        return 'Content moderation';
       case AdminTab.broadcast:
-        return 'Broadcast Announcement System';
+        return 'Broadcast announcements';
       case AdminTab.queries:
-        return 'User Queries & Direct Messaging';
+        return 'Queries & direct messages';
       case AdminTab.appReleases:
-        return 'App Releases & In-App Updates';
+        return 'App releases';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.of(context).size.width >= 900;
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 900;
     final adminService = Provider.of<AdminSupabaseService>(context);
 
     return Scaffold(
-      backgroundColor: AdminTheme.bgDark,
+      backgroundColor: AdminTheme.canvas,
       drawer: isDesktop ? null : _buildDrawer(adminService),
       body: Row(
         children: [
@@ -147,10 +265,10 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
           Expanded(
             child: Column(
               children: [
-                _buildTopAppBar(isDesktop, adminService),
+                _buildTopBar(isDesktop, width < 480, adminService),
                 Expanded(
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
+                    duration: const Duration(milliseconds: 180),
                     child: KeyedSubtree(
                       key: ValueKey(_currentTab),
                       child: _buildTabScreen(),
@@ -165,86 +283,100 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
     );
   }
 
-  Widget _buildTopAppBar(bool isDesktop, AdminSupabaseService service) {
+  Widget _buildTopBar(
+    bool isDesktop,
+    bool isNarrow,
+    AdminSupabaseService service,
+  ) {
     return Container(
-      height: 70,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      height: 64,
+      padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
       decoration: const BoxDecoration(
-        color: AdminTheme.surfaceDark,
-        border: Border(bottom: BorderSide(color: AdminTheme.borderDark)),
+        color: AdminTheme.canvas,
+        border: Border(bottom: BorderSide(color: AdminTheme.hairline)),
       ),
       child: Row(
         children: [
           if (!isDesktop)
             Builder(
               builder: (ctx) => IconButton(
-                icon: const Icon(Icons.menu_rounded, color: Colors.white),
+                icon: const Icon(Icons.menu_rounded, color: AdminTheme.ink, size: 22),
+                tooltip: 'Open navigation',
                 onPressed: () => Scaffold.of(ctx).openDrawer(),
               ),
+            )
+          else
+            IconButton(
+              icon: Icon(
+                _isCollapsed
+                    ? Icons.chevron_right_rounded
+                    : Icons.menu_open_rounded,
+                color: AdminTheme.mute,
+                size: 20,
+              ),
+              tooltip: _isCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+              onPressed: () => setState(() => _isCollapsed = !_isCollapsed),
             ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               _getTabTitle(_currentTab),
-              style: GoogleFonts.outfit(
-                fontSize: isDesktop ? 22 : 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
+              style: AdminTheme.sans(
+                fontSize: isDesktop ? 18 : 16,
+                fontWeight: FontWeight.w600,
+                color: AdminTheme.ink,
               ),
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
             ),
           ),
-          // Live Online Pill Counter
+          // Live Online Pill
           InkWell(
             onTap: () => setState(() => _currentTab = AdminTab.onlineUsers),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: EdgeInsets.symmetric(
+                horizontal: isNarrow ? 8 : 10,
+                vertical: 5,
+              ),
               decoration: BoxDecoration(
-                color: AdminTheme.statusOnline.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AdminTheme.statusOnline.withValues(alpha: 0.4)),
+                color: AdminTheme.statusOnline.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+                border: Border.all(
+                  color: AdminTheme.statusOnline.withValues(alpha: 0.35),
+                ),
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 8,
-                    height: 8,
+                    width: 7,
+                    height: 7,
                     decoration: const BoxDecoration(
                       color: AdminTheme.statusOnline,
                       shape: BoxShape.circle,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Text(
-                    '${service.onlineUsers.length} Online',
-                    style: GoogleFonts.inter(
+                    isNarrow
+                        ? '${service.onlineUsers.length}'
+                        : '${service.onlineUsers.length} online',
+                    style: AdminTheme.sans(
                       color: AdminTheme.statusOnline,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 12,
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 6),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AdminTheme.textMuted),
-            tooltip: 'Refresh Data',
-            onPressed: () {
-              service.refreshOnlinePresence();
-              service.fetchUsers();
-              service.fetchAdmins();
-              service.fetchRoleRequests();
-              service.fetchReportedContent();
-            },
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AdminTheme.statusDanger),
-            tooltip: 'Logout',
-            onPressed: _logout,
+            icon: const Icon(Icons.refresh_rounded, color: AdminTheme.mute, size: 20),
+            tooltip: 'Refresh data',
+            onPressed: () => _refreshAll(service),
           ),
         ],
       ),
@@ -252,356 +384,403 @@ class _ResponsiveAdminShellState extends State<ResponsiveAdminShell> {
   }
 
   Widget _buildSidebar(AdminSupabaseService service) {
-    return Container(
-      width: 260,
+    final width = _isCollapsed ? 68.0 : 248.0;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      width: width,
       decoration: const BoxDecoration(
-        color: AdminTheme.surfaceDark,
-        border: Border(right: BorderSide(color: AdminTheme.borderDark)),
+        color: AdminTheme.canvasSoft,
+        border: Border(right: BorderSide(color: AdminTheme.hairline)),
       ),
       child: Column(
         children: [
-          // Logo & Header
-          Container(
-            padding: const EdgeInsets.all(24),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset(
-                    'assets/images/app_logo.png',
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.cover,
+          // Brand Header
+          SizedBox(
+            height: 64,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: _isCollapsed ? 14 : 18),
+              child: Row(
+                mainAxisAlignment: _isCollapsed
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AdminTheme.radiusCard),
+                    child: Image.asset(
+                      'assets/images/app_logo.png',
+                      width: 30,
+                      height: 30,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    RichText(
-                      text: TextSpan(
-                        style: GoogleFonts.outfit(
-                          fontSize: 18,
-                          color: Colors.white,
-                          letterSpacing: -0.2,
-                        ),
-                        children: const [
-                          TextSpan(
-                            text: 'Student',
-                            style: TextStyle(fontWeight: FontWeight.w400, color: Colors.white),
+                  if (!_isCollapsed) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'StudentHub',
+                            style: AdminTheme.sans(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AdminTheme.ink,
+                              height: 1.15,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          TextSpan(
-                            text: 'Hub',
-                            style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF60A5FA)),
+                          Text(
+                            'ADMIN',
+                            style: AdminTheme.sans(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.9,
+                              color: AdminTheme.link,
+                              height: 1.2,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    Text(
-                      'ADMIN PANEL',
-                      style: GoogleFonts.inter(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: AdminTheme.accentCyan,
-                      ),
-                    ),
                   ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          const Divider(height: 1, color: AdminTheme.borderDark),
-          const SizedBox(height: 12),
+          const Divider(height: 1, color: AdminTheme.hairline),
 
-          // Menu List
+          // Grouped Nav List
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(
+                horizontal: _isCollapsed ? 10 : 10,
+                vertical: 8,
+              ),
               children: [
-                _sidebarNavItem(
-                  AdminTab.dashboard,
-                  Icons.dashboard_rounded,
-                  'Dashboard Overview',
-                ),
-                _sidebarNavItem(
-                  AdminTab.analytics,
-                  Icons.insights_rounded,
-                  'Analytics',
-                ),
-                _sidebarNavItem(
-                  AdminTab.onlineUsers,
-                  Icons.sensors_rounded,
-                  'Live Online Users',
-                  badgeCount: service.onlineUsers.length,
-                  badgeColor: AdminTheme.statusOnline,
-                ),
-                _sidebarNavItem(
-                  AdminTab.roleRequests,
-                  Icons.verified_user_rounded,
-                  'Role Applications',
-                  badgeCount: service.roleRequests.where((r) => r.status == 'pending').length,
-                  badgeColor: AdminTheme.statusPending,
-                ),
-                _sidebarNavItem(
-                  AdminTab.studentLookup,
-                  Icons.badge_rounded,
-                  'Student Lookup',
-                ),
-                _sidebarNavItem(
-                  AdminTab.userDirectory,
-                  Icons.people_alt_rounded,
-                  'User Directory',
-                ),
-                _sidebarNavItem(
-                  AdminTab.admins,
-                  Icons.admin_panel_settings_rounded,
-                  'Admins',
-                  badgeCount: service.admins.length,
-                ),
-                _sidebarNavItem(
-                  AdminTab.roleRemovals,
-                  Icons.remove_moderator_rounded,
-                  'Role Removals',
-                ),
-                _sidebarNavItem(
-                  AdminTab.contentModeration,
-                  Icons.gavel_rounded,
-                  'Content Moderation',
-                  badgeCount: service.reportedPosts.where((r) => r.status == 'pending').length,
-                  badgeColor: AdminTheme.statusDanger,
-                ),
-                _sidebarNavItem(
-                  AdminTab.broadcast,
-                  Icons.campaign_rounded,
-                  'Broadcast Alert',
-                ),
-                _sidebarNavItem(
-                  AdminTab.queries,
-                  Icons.support_agent_rounded,
-                  'Queries & Messages',
-                  badgeCount: service.pendingQueriesCount,
-                  badgeColor: AdminTheme.statusDanger,
-                ),
-                _sidebarNavItem(
-                  AdminTab.appReleases,
-                  Icons.system_update_rounded,
-                  'App Releases',
-                ),
+                for (final group in _navGroups) ...[
+                  if (!_isCollapsed)
+                    AdminSectionLabel(group.title)
+                  else
+                    const SizedBox(height: 10),
+                  for (final item in group.items)
+                    _buildNavRow(item, service, collapsed: _isCollapsed, inDrawer: false),
+                ],
               ],
             ),
           ),
 
-          // Admin Footer Profile Card
+          // Footer Profile Card
+          const Divider(height: 1, color: AdminTheme.hairline),
           Container(
-            padding: const EdgeInsets.all(16),
-            margin: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AdminTheme.surfaceCard,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AdminTheme.borderDark),
+            padding: EdgeInsets.symmetric(
+              horizontal: _isCollapsed ? 10 : 14,
+              vertical: 12,
             ),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  backgroundColor: AdminTheme.primary,
-                  child: Icon(Icons.person, color: Colors.white),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.adminName.isEmpty ? 'Admin Control' : widget.adminName,
-                        style: GoogleFonts.inter(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          fontSize: 13,
+            color: AdminTheme.blackDeep,
+            child: _isCollapsed
+                ? Tooltip(
+                    message: '${widget.adminName} · Sign out',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+                      onTap: _logout,
+                      child: const Center(
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: AdminTheme.canvasRaised,
+                          child: Icon(Icons.person_outline,
+                              color: AdminTheme.ink, size: 18),
                         ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
                       ),
-                      Text(
-                        'Super Administrator',
-                        style: GoogleFonts.inter(
-                          color: AdminTheme.textMuted,
-                          fontSize: 11,
+                    ),
+                  )
+                : Row(
+                    children: [
+                      const CircleAvatar(
+                        radius: 16,
+                        backgroundColor: AdminTheme.canvasRaised,
+                        child: Icon(Icons.person_outline,
+                            color: AdminTheme.ink, size: 18),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              widget.adminName.isEmpty
+                                  ? 'Admin'
+                                  : widget.adminName,
+                              style: AdminTheme.sans(
+                                fontWeight: FontWeight.w500,
+                                color: AdminTheme.ink,
+                                fontSize: 13,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                            Text(
+                              'Administrator',
+                              style: AdminTheme.sans(
+                                color: AdminTheme.mute,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
+                      ),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.logout_rounded,
+                          color: AdminTheme.mute,
+                          size: 18,
+                        ),
+                        tooltip: 'Sign out',
+                        onPressed: _logout,
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.logout_rounded, color: AdminTheme.statusDanger, size: 20),
-                  tooltip: 'Logout',
-                  onPressed: _logout,
-                ),
-              ],
-            ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _sidebarNavItem(
-    AdminTab tab,
-    IconData icon,
-    String label, {
-    int badgeCount = 0,
-    Color badgeColor = AdminTheme.primary,
-  }) {
-    final isSelected = _currentTab == tab;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () {
-            setState(() => _currentTab = tab);
-            if (Navigator.canPop(context)) {
-              Navigator.pop(context);
-            }
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: isSelected ? AdminTheme.primary.withValues(alpha: 0.15) : Colors.transparent,
-              border: Border.all(
-                color: isSelected ? AdminTheme.primary.withValues(alpha: 0.4) : Colors.transparent,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: isSelected ? AdminTheme.primaryLight : AdminTheme.textMuted,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? Colors.white : AdminTheme.textMuted,
-                    ),
-                  ),
-                ),
-                if (badgeCount > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: badgeColor,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '$badgeCount',
-                      style: GoogleFonts.inter(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
 
   Widget _buildDrawer(AdminSupabaseService service) {
     return Drawer(
-      backgroundColor: AdminTheme.surfaceDark,
-      child: Column(
-        children: [
-          DrawerHeader(
-            decoration: const BoxDecoration(
-              color: AdminTheme.bgDark,
-              border: Border(bottom: BorderSide(color: AdminTheme.borderDark)),
-            ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.asset(
-                    'assets/images/app_logo.png',
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.cover,
+      width: 272,
+      backgroundColor: AdminTheme.canvasSoft,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      child: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              height: 64,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              decoration: const BoxDecoration(
+                color: AdminTheme.canvas,
+                border: Border(bottom: BorderSide(color: AdminTheme.hairline)),
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AdminTheme.radiusCard),
+                    child: Image.asset(
+                      'assets/images/app_logo.png',
+                      width: 30,
+                      height: 30,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    RichText(
-                      text: TextSpan(
-                        style: GoogleFonts.outfit(
-                          fontSize: 20,
-                          color: Colors.white,
-                          letterSpacing: -0.2,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'StudentHub',
+                          style: AdminTheme.sans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AdminTheme.ink,
+                          ),
                         ),
-                        children: const [
-                          TextSpan(
-                            text: 'Student',
-                            style: TextStyle(fontWeight: FontWeight.w400, color: Colors.white),
+                        Text(
+                          'ADMIN CONSOLE',
+                          style: AdminTheme.sans(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.9,
+                            color: AdminTheme.link,
                           ),
-                          TextSpan(
-                            text: 'Hub',
-                            style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF60A5FA)),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      'Admin Control Center',
-                      style: GoogleFonts.inter(
-                        color: Colors.white70,
-                        fontSize: 12,
-                      ),
-                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded,
+                        color: AdminTheme.mute, size: 20),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                children: [
+                  for (final group in _navGroups) ...[
+                    AdminSectionLabel(group.title),
+                    for (final item in group.items)
+                      _buildNavRow(item, service, collapsed: false, inDrawer: true),
                   ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: [
-                _sidebarNavItem(AdminTab.dashboard, Icons.dashboard_rounded, 'Dashboard Overview'),
-                _sidebarNavItem(AdminTab.analytics, Icons.insights_rounded, 'Analytics'),
-                _sidebarNavItem(AdminTab.onlineUsers, Icons.sensors_rounded, 'Live Online Users', badgeCount: service.onlineUsers.length),
-                _sidebarNavItem(AdminTab.roleRequests, Icons.verified_user_rounded, 'Role Applications'),
-                _sidebarNavItem(AdminTab.studentLookup, Icons.badge_rounded, 'Student Lookup'),
-                _sidebarNavItem(AdminTab.userDirectory, Icons.people_alt_rounded, 'User Directory'),
-                _sidebarNavItem(AdminTab.admins, Icons.admin_panel_settings_rounded, 'Admins', badgeCount: service.admins.length),
-                _sidebarNavItem(AdminTab.roleRemovals, Icons.remove_moderator_rounded, 'Role Removals'),
-                _sidebarNavItem(AdminTab.contentModeration, Icons.gavel_rounded, 'Content Moderation'),
-                _sidebarNavItem(AdminTab.broadcast, Icons.campaign_rounded, 'Broadcast Alert'),
-                _sidebarNavItem(
-                  AdminTab.queries,
-                  Icons.support_agent_rounded,
-                  'Queries & Messages',
-                  badgeCount: service.pendingQueriesCount,
-                  badgeColor: AdminTheme.statusDanger,
-                ),
-                _sidebarNavItem(AdminTab.appReleases, Icons.system_update_rounded, 'App Releases'),
-              ],
+            const Divider(height: 1, color: AdminTheme.hairline),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              color: AdminTheme.blackDeep,
+              child: Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: AdminTheme.canvasRaised,
+                    child: Icon(Icons.person_outline,
+                        color: AdminTheme.ink, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      widget.adminName.isEmpty ? 'Admin' : widget.adminName,
+                      style: AdminTheme.sans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: AdminTheme.ink,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _logout,
+                    child: Text(
+                      'Sign out',
+                      style: AdminTheme.sans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AdminTheme.statusDanger,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _buildNavRow(
+    _NavItemSpec item,
+    AdminSupabaseService service, {
+    required bool collapsed,
+    required bool inDrawer,
+  }) {
+    final isSelected = _currentTab == item.tab;
+    final count = item.badgeCount?.call(service) ?? 0;
+    final bColor = item.badgeColor?.call() ?? AdminTheme.mute;
+
+    final row = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+        onTap: () {
+          setState(() => _currentTab = item.tab);
+          if (inDrawer && Navigator.canPop(context)) {
+            Navigator.pop(context);
+          }
+        },
+        child: Container(
+          height: 38,
+          margin: const EdgeInsets.only(bottom: 2),
+          decoration: BoxDecoration(
+            color: isSelected ? AdminTheme.canvasRaised : Colors.transparent,
+            borderRadius: BorderRadius.circular(AdminTheme.radiusButton),
+          ),
+          child: Row(
+            children: [
+              // Left-edge cobalt active indicator (`ex-app-shell-row`)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 3,
+                height: isSelected ? 20 : 0,
+                margin: const EdgeInsets.only(right: 9),
+                decoration: BoxDecoration(
+                  color: AdminTheme.primary,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Icon(
+                item.icon,
+                size: 18,
+                color: isSelected ? AdminTheme.ink : AdminTheme.mute,
+              ),
+              if (!collapsed) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    item.label,
+                    style: AdminTheme.sans(
+                      fontSize: 13.5,
+                      fontWeight:
+                          isSelected ? FontWeight.w500 : FontWeight.w400,
+                      color: isSelected ? AdminTheme.ink : AdminTheme.body,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (count > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: bColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(9999),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: AdminTheme.sans(
+                        color: bColor == AdminTheme.hairlineStrong
+                            ? AdminTheme.ink
+                            : bColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (collapsed) {
+      return Tooltip(
+        message: count > 0 ? '${item.label} ($count)' : item.label,
+        waitDuration: const Duration(milliseconds: 250),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            row,
+            if (count > 0)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: bColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return row;
   }
 }

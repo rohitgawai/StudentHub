@@ -53,20 +53,20 @@ class _AdminsScreenState extends State<AdminsScreen> {
               Expanded(
                 child: Text(
                   'Admin Accounts',
-                  style: GoogleFonts.outfit(fontSize: isDesktop ? 20 : 18, fontWeight: FontWeight.bold, color: Colors.white),
+                  style: GoogleFonts.plusJakartaSans(fontSize: isDesktop ? 20 : 18, fontWeight: FontWeight.w600, color: AdminTheme.ink),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               Text(
                 'Total: ${service.admins.length}',
-                style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 13),
+                style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 13),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
             'Accounts with the admin role — they control this panel. Managed only by SQL; not editable here.',
-            style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
+            style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 20),
 
@@ -74,14 +74,14 @@ class _AdminsScreenState extends State<AdminsScreen> {
             child: Container(
               decoration: BoxDecoration(
                 color: AdminTheme.surfaceCard,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: AdminTheme.borderDark),
               ),
               child: service.admins.isEmpty
                   ? Center(
                       child: Text(
                         'No Admin Accounts Found',
-                        style: GoogleFonts.outfit(color: AdminTheme.textMuted, fontSize: 16),
+                        style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 16),
                       ),
                     )
                   : ListView.separated(
@@ -99,7 +99,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                       backgroundColor: AdminTheme.primary.withValues(alpha: 0.2),
                                       child: Text(
                                         admin.fullName.isNotEmpty ? admin.fullName[0].toUpperCase() : 'A',
-                                        style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.bold),
+                                        style: GoogleFonts.plusJakartaSans(color: AdminTheme.ink, fontWeight: FontWeight.w600),
                                       ),
                                     ),
                                     const SizedBox(width: 14),
@@ -112,7 +112,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                               Flexible(
                                                 child: Text(
                                                   admin.fullName,
-                                                  style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 15),
+                                                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: AdminTheme.ink, fontSize: 15),
                                                   overflow: TextOverflow.ellipsis,
                                                   maxLines: 1,
                                                 ),
@@ -128,10 +128,10 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                                 ),
                                                 child: Text(
                                                   'ADMIN',
-                                                  style: GoogleFonts.inter(
+                                                  style: GoogleFonts.plusJakartaSans(
                                                     color: AdminTheme.primaryLight,
                                                     fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
+                                                    fontWeight: FontWeight.w600,
                                                   ),
                                                 ),
                                               ),
@@ -140,7 +140,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                           const SizedBox(height: 2),
                                           Text(
                                             admin.email,
-                                            style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 12),
+                                            style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 12),
                                             overflow: TextOverflow.ellipsis,
                                             maxLines: 1,
                                           ),
@@ -161,7 +161,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                           backgroundColor: AdminTheme.primary.withValues(alpha: 0.2),
                                           child: Text(
                                             admin.fullName.isNotEmpty ? admin.fullName[0].toUpperCase() : 'A',
-                                            style: GoogleFonts.outfit(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                            style: GoogleFonts.plusJakartaSans(color: AdminTheme.ink, fontWeight: FontWeight.w600, fontSize: 14),
                                           ),
                                         ),
                                         const SizedBox(width: 10),
@@ -174,7 +174,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                                   Flexible(
                                                     child: Text(
                                                       admin.fullName,
-                                                      style: GoogleFonts.inter(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
+                                                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: AdminTheme.ink, fontSize: 14),
                                                       overflow: TextOverflow.ellipsis,
                                                       maxLines: 1,
                                                     ),
@@ -190,10 +190,10 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                                     ),
                                                     child: Text(
                                                       'ADMIN',
-                                                      style: GoogleFonts.inter(
+                                                      style: GoogleFonts.plusJakartaSans(
                                                         color: AdminTheme.primaryLight,
                                                         fontSize: 9,
-                                                        fontWeight: FontWeight.bold,
+                                                        fontWeight: FontWeight.w600,
                                                       ),
                                                     ),
                                                   ),
@@ -201,7 +201,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                                               ),
                                               Text(
                                                 admin.email,
-                                                style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 11),
+                                                style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 11),
                                                 overflow: TextOverflow.ellipsis,
                                                 maxLines: 1,
                                               ),
@@ -256,7 +256,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
           const SizedBox(width: 6),
           Text(
             label,
-            style: GoogleFonts.inter(color: AdminTheme.textMuted, fontSize: 11),
+            style: GoogleFonts.plusJakartaSans(color: AdminTheme.textMuted, fontSize: 11),
           ),
         ],
       ),
