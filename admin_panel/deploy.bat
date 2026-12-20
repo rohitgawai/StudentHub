@@ -7,6 +7,7 @@ echo.
 cd /d "c:\Users\Rohit\StudentHub\admin_panel"
 
 echo 📦 1/2 Building Flutter Web Release...
+if exist "build\web" rmdir /s /q "build\web"
 if "%PUSH_SECRET%"=="" (
     set "PUSH_SECRET=studenthub-dev-push-secret"
     echo ℹ️ Using default PUSH_SECRET fallback ^(same as tool\release.dart^).
@@ -16,6 +17,11 @@ if %ERRORLEVEL% NEQ 0 (
     echo ❌ Build failed! Aborting deployment.
     pause
     exit /b %ERRORLEVEL%
+)
+if not exist "build\web\assets\fonts\MaterialIcons-Regular.otf" (
+    echo ❌ Missing MaterialIcons-Regular.otf in build\web\assets\fonts! Aborting deployment.
+    pause
+    exit /b 1
 )
 
 echo.

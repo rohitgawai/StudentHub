@@ -22,6 +22,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
   final _releaseNotesCtrl = TextEditingController(
     text: '• Performance improvements\n• Bug fixes and UI enhancements',
   );
+  final _historyScrollController = ScrollController();
 
   bool _isMandatory = false;
   bool _isUploading = false;
@@ -44,6 +45,7 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
     _versionNameCtrl.dispose();
     _versionCodeCtrl.dispose();
     _releaseNotesCtrl.dispose();
+    _historyScrollController.dispose();
     super.dispose();
   }
 
@@ -312,50 +314,79 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1280),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const AdminPageHeader(
-                  title: 'App releases',
-                  subtitle:
-                      'Deploy over-the-air APK updates directly to all StudentHub user devices.',
-                ),
-                const SizedBox(height: 22),
+      body: LayoutBuilder(
+        builder: (ctx, constraints) {
+          final isDesktop = constraints.maxWidth > 900;
 
-            // Main 2-Column Content Layout (Upload Form & History)
-            LayoutBuilder(
-              builder: (ctx, constraints) {
-                final isDesktop = constraints.maxWidth > 900;
-                return Flex(
-                  direction: isDesktop ? Axis.horizontal : Axis.vertical,
+          if (isDesktop) {
+            return Padding(
+              padding: const EdgeInsets.all(28),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const AdminPageHeader(
+                        title: 'App releases',
+                        subtitle:
+                            'Deploy over-the-air APK updates directly to all StudentHub user devices.',
+                      ),
+                      const SizedBox(height: 22),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Upload Card (scrolls internally only if viewport is very short)
+                            Expanded(
+                              flex: 6,
+                              child: SingleChildScrollView(
+                                child: _buildUploadCard(),
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+
+                            // Releases History Card (bounded height with internal scroll)
+                            Expanded(
+                              flex: 5,
+                              child: _buildHistoryCard(scrollable: true),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1280),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Upload Card
-                    Expanded(
-                      flex: isDesktop ? 6 : 0,
-                      child: _buildUploadCard(),
+                    const AdminPageHeader(
+                      title: 'App releases',
+                      subtitle:
+                          'Deploy over-the-air APK updates directly to all StudentHub user devices.',
                     ),
-                    if (isDesktop) const SizedBox(width: 24),
-                    if (!isDesktop) const SizedBox(height: 24),
-
-                    // Releases History Card
-                    Expanded(
-                      flex: isDesktop ? 5 : 0,
-                      child: _buildHistoryCard(),
+                    const SizedBox(height: 22),
+                    _buildUploadCard(),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      height: 460,
+                      child: _buildHistoryCard(scrollable: true),
                     ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
-          ],
-            ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -576,7 +607,153 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
     );
   }
 
-  Widget _buildHistoryCard() {
+  Widget _buildHistoryCard({bool scrollable = false}) {
+    final listContent = _isLoadingHistory
+        ? const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: CircularProgressIndicator(color: AdminTheme.primaryLight),
+            ),
+          )
+        : _releases.isEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.history_toggle_off_rounded,
+                          size: 40, color: Colors.white38),
+                      const SizedBox(height: 10),
+                      Text(
+                        'No releases published yet',
+                        style:
+                            GoogleFonts.plusJakartaSans(color: AdminTheme.mute),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : Scrollbar(
+                controller: _historyScrollController,
+                thumbVisibility: true,
+                child: ListView.separated(
+                  controller: _historyScrollController,
+                  padding: const EdgeInsets.only(right: 12),
+                  itemCount: _releases.length,
+                  separatorBuilder: (context, index) => const Divider(
+                    color: AdminTheme.borderDark,
+                    height: 24,
+                  ),
+                  itemBuilder: (ctx, idx) {
+                    final rel = _releases[idx];
+                    final versionName = rel['version_name'] ?? '1.0.0';
+                    final versionCode = rel['version_code'] ?? 1;
+                    final sizeBytes = rel['file_size_bytes'] ?? 0;
+                    final isMandatory = rel['is_mandatory'] == true;
+                    final isActive = rel['is_active'] != false;
+                    final dateStr = rel['created_at'] != null
+                        ? rel['created_at'].toString().split('T').first
+                        : '';
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    AdminTheme.primary.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: AdminTheme.primaryLight
+                                      .withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Text(
+                                'v$versionName ($versionCode)',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AdminTheme.primaryLight,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (isActive
+                                        ? AdminTheme.statusOnline
+                                        : Colors.white38)
+                                    .withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                isActive ? 'IN STORAGE' : 'ARCHIVED',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: isActive
+                                      ? AdminTheme.statusOnline
+                                      : AdminTheme.mute,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (isMandatory)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AdminTheme.statusDanger
+                                      .withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'MANDATORY',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: AdminTheme.statusDanger,
+                                  ),
+                                ),
+                              ),
+                            const Spacer(),
+                            Text(
+                              '$dateStr • ${_formatBytes(sizeBytes)}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                color: AdminTheme.mute,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          rel['release_notes'] ?? '',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            color: AdminTheme.body,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              );
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -588,7 +765,6 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'Published Releases',
@@ -598,6 +774,29 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
                   color: AdminTheme.ink,
                 ),
               ),
+              if (!_isLoadingHistory && _releases.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AdminTheme.surfaceDark,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AdminTheme.borderDark),
+                  ),
+                  child: Text(
+                    '${_releases.length}',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AdminTheme.mute,
+                    ),
+                  ),
+                ),
+              ],
+              const Spacer(),
               IconButton(
                 onPressed: _fetchReleases,
                 icon: const Icon(Icons.refresh, color: AdminTheme.body),
@@ -605,144 +804,13 @@ class _AdminReleasesScreenState extends State<AdminReleasesScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          const Divider(color: AdminTheme.borderDark, height: 1),
           const SizedBox(height: 16),
-          if (_isLoadingHistory)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: CircularProgressIndicator(color: AdminTheme.primaryLight),
-              ),
-            )
-          else if (_releases.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  children: [
-                    const Icon(Icons.history_toggle_off_rounded,
-                        size: 40, color: Colors.white38),
-                    const SizedBox(height: 10),
-                    Text(
-                      'No releases published yet',
-                      style: GoogleFonts.plusJakartaSans(color: AdminTheme.mute),
-                    ),
-                  ],
-                ),
-              ),
-            )
+          if (scrollable)
+            Expanded(child: listContent)
           else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _releases.length,
-              separatorBuilder: (context, index) => const Divider(
-                color: AdminTheme.borderDark,
-                height: 24,
-              ),
-              itemBuilder: (ctx, idx) {
-                final rel = _releases[idx];
-                final versionName = rel['version_name'] ?? '1.0.0';
-                final versionCode = rel['version_code'] ?? 1;
-                final sizeBytes = rel['file_size_bytes'] ?? 0;
-                final isMandatory = rel['is_mandatory'] == true;
-                final isActive = rel['is_active'] != false;
-                final dateStr = rel['created_at'] != null
-                    ? rel['created_at'].toString().split('T').first
-                    : '';
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AdminTheme.primary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AdminTheme.primaryLight.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Text(
-                            'v$versionName ($versionCode)',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AdminTheme.primaryLight,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (isActive
-                                    ? AdminTheme.statusOnline
-                                    : Colors.white38)
-                                .withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            isActive ? 'IN STORAGE' : 'ARCHIVED',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: isActive
-                                  ? AdminTheme.statusOnline
-                                  : AdminTheme.mute,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (isMandatory)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AdminTheme.statusDanger.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'MANDATORY',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: AdminTheme.statusDanger,
-                              ),
-                            ),
-                          ),
-                        const Spacer(),
-                        Text(
-                          '$dateStr • ${_formatBytes(sizeBytes)}',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            color: AdminTheme.mute,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      rel['release_notes'] ?? '',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        color: AdminTheme.body,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+            listContent,
         ],
       ),
     );

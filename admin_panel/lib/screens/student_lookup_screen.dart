@@ -192,7 +192,8 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
                 onChanged: (_) => setState(() {}),
                 style: AdminTheme.sans(color: AdminTheme.ink, fontSize: 14),
                 decoration: InputDecoration(
-                  hintText: 'Search name, MIT ID, mobile number, or branch...',
+                  hintText:
+                      'Search name, email, MIT ID, mobile number, or branch...',
                   prefixIcon: const Icon(
                     Icons.search_rounded,
                     color: AdminTheme.mute,
@@ -294,15 +295,15 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
                       : Colors.transparent,
                   child: InkWell(
                     onTap: () => setState(() => _selectedStudent = student),
-                    child: SizedBox(
-                      height: 62,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Row(
                         children: [
                           // 3px cobalt active indicator matching sidebar
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 140),
                             width: 3,
-                            height: isSelected ? 36 : 0,
+                            height: isSelected ? 42 : 0,
                             margin: const EdgeInsets.only(right: 11),
                             decoration: BoxDecoration(
                               color: AdminTheme.primary,
@@ -359,10 +360,20 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
+                                  student.email,
+                                  style: AdminTheme.mono(
+                                    color: AdminTheme.body,
+                                    fontSize: 11,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
                                   '${student.studentId ?? 'No ID'} · ${student.branch ?? 'General'}',
                                   style: AdminTheme.mono(
                                     color: AdminTheme.mute,
-                                    fontSize: 11,
+                                    fontSize: 10.5,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
@@ -393,6 +404,12 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
     final isWide = MediaQuery.of(context).size.width >= 560;
 
     final fields = [
+      _MetaField(
+        label: 'Email address',
+        value: student.email.isNotEmpty ? student.email : 'Not provided',
+        mono: true,
+        fullWidth: true,
+      ),
       _MetaField(
         label: 'MIT ID / Roll No',
         value: student.studentId ?? 'Not provided',
@@ -512,7 +529,7 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
                       children: [
                         for (final f in fields)
                           SizedBox(
-                            width: tileW,
+                            width: f.fullWidth ? constraints.maxWidth : tileW,
                             child: Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
@@ -586,6 +603,7 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
 
           // Danger Zone Footer (replaces Remove Verification)
           Container(
+            width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
             decoration: const BoxDecoration(
               color: AdminTheme.canvasSoft,
@@ -594,13 +612,9 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
               ),
               border: Border(top: BorderSide(color: AdminTheme.hairline)),
             ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                Column(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final dangerText = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -620,8 +634,8 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
                       ),
                     ),
                   ],
-                ),
-                Material(
+                );
+                final deleteButton = Material(
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () => _showDeleteUserDialog(context, student),
@@ -660,8 +674,28 @@ class _StudentLookupScreenState extends State<StudentLookupScreen> {
                       ),
                     ),
                   ),
-                ),
-              ],
+                );
+
+                if (constraints.maxWidth >= 460) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: dangerText),
+                      const SizedBox(width: 16),
+                      deleteButton,
+                    ],
+                  );
+                }
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    dangerText,
+                    const SizedBox(height: 12),
+                    deleteButton,
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -674,10 +708,12 @@ class _MetaField {
   final String label;
   final String value;
   final bool mono;
+  final bool fullWidth;
 
   const _MetaField({
     required this.label,
     required this.value,
     this.mono = false,
+    this.fullWidth = false,
   });
 }
