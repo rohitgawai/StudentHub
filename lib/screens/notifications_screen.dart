@@ -129,8 +129,54 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return false;
   }
 
+  /// True for action/activity notifications that have their own message
+  /// (registration confirmed, new registrant, milestones, congratulations, etc.)
+  /// rather than bare new-post/event broadcast cards (which have an empty body).
+  bool _isActivityNotif(NotificationModel n) => n.body.trim().isNotEmpty;
+
+  String _activityBadgeLabel(NotificationModel n) {
+    final t = n.title.toLowerCase();
+    if (t.contains('registration confirmed')) return 'REGISTERED';
+    if (t.contains('new event registration') || t.contains('new registration')) {
+      return 'NEW REGISTRANT';
+    }
+    if (t.contains('registrations closed')) return 'CLOSED';
+    if (t.contains('milestone')) return 'MILESTONE';
+    if (t.contains('congratulat')) return 'CONGRATULATION';
+    return 'UPDATE';
+  }
+
+  Color _activityBadgeColor(NotificationModel n, Color fallback) {
+    final t = n.title.toLowerCase();
+    if (t.contains('registration confirmed')) return const Color(0xFF059669);
+    if (t.contains('new event registration') || t.contains('new registration')) {
+      return const Color(0xFF4F46E5);
+    }
+    if (t.contains('registrations closed')) return const Color(0xFFDC2626);
+    if (t.contains('milestone') || t.contains('congratulat')) {
+      return const Color(0xFFE11D48);
+    }
+    return fallback;
+  }
+
+  IconData _activityIcon(NotificationModel n) {
+    final t = n.title.toLowerCase();
+    if (t.contains('registration confirmed')) return Icons.how_to_reg_rounded;
+    if (t.contains('new event registration') || t.contains('new registration')) {
+      return Icons.person_add_alt_1_rounded;
+    }
+    if (t.contains('registrations closed')) return Icons.event_busy_rounded;
+    if (t.contains('save milestone')) return Icons.bookmark_added_rounded;
+    if (t.contains('milestone')) return Icons.local_fire_department_rounded;
+    if (t.contains('congratulat')) return Icons.celebration_rounded;
+    return _getNotificationIcon(n);
+  }
+
   void _showNotificationDetail(BuildContext context, NotificationModel n) {
-    final catColor = _getCatColor(n.category);
+    final isActivity = _isActivityNotif(n);
+    final catColor = isActivity
+        ? _activityBadgeColor(n, _getCatColor(n.category))
+        : _getCatColor(n.category);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final dataService = context.read<MockDataService>();
@@ -192,7 +238,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         color: catColor.withValues(alpha: isDark ? 0.3 : 0.15),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(_getNotificationIcon(n), color: catColor, size: 22),
+                      child: Icon(
+                        isActivity ? _activityIcon(n) : _getNotificationIcon(n),
+                        color: catColor,
+                        size: 22,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -201,7 +251,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         children: [
                           Text(
                             post != null
-                                ? (post.isEvent ? 'CAMPUS EVENT' : post.category.displayName.toUpperCase())
+                                ? (isActivity
+                                    ? _activityBadgeLabel(n)
+                                    : (post.isEvent ? 'CAMPUS EVENT' : post.category.displayName.toUpperCase()))
                                 : n.category.displayName.toUpperCase(),
                             style: TextStyle(
                               fontSize: 11,
@@ -244,16 +296,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                             decoration: BoxDecoration(
-                              color: (post.isEvent ? Colors.purple : catColor)
+                              color: (isActivity
+                                      ? catColor
+                                      : (post.isEvent ? Colors.purple : catColor))
                                   .withValues(alpha: isDark ? 0.25 : 0.12),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              post.isEvent ? 'EVENT' : post.category.displayName.toUpperCase(),
+                              isActivity
+                                  ? _activityBadgeLabel(n)
+                                  : (post.isEvent ? 'EVENT' : post.category.displayName.toUpperCase()),
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w900,
-                                color: post.isEvent ? (isDark ? Colors.purple.shade200 : Colors.purple) : catColor,
+                                color: isActivity
+                                    ? catColor
+                                    : (post.isEvent ? (isDark ? Colors.purple.shade200 : Colors.purple) : catColor),
                               ),
                             ),
                           ),
@@ -261,7 +319,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'By ${post.displayAuthorName} • ${post.department}',
+                                isActivity
+                                    ? post.title
+                                    : 'By ${post.displayAuthorName} • ${post.department}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -278,7 +338,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ],
 
                     SelectableText(
-                      post != null ? post.title : n.title,
+                      (post != null && !isActivity) ? post.title : n.title,
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
@@ -653,7 +713,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   orElse: () => null,
                                 )
                             : null;
+                        final isActivity = post != null && _isActivityNotif(n);
+                        final effectiveCatColor = isActivity
+                            ? _activityBadgeColor(n, catColor)
+                            : catColor;
                         final isSelfLiveNotif = post != null &&
+                            !isActivity &&
                             n.category != NotificationCategory.personal &&
                             (post.authorId == dataService.currentUser.id ||
                                 n.title.toLowerCase().contains('is live'));
@@ -715,12 +780,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   children: [
                                     CircleAvatar(
                                       radius: 22,
-                                      backgroundColor: catColor.withValues(alpha: isDark ? 0.25 : 0.12),
+                                      backgroundColor: effectiveCatColor.withValues(alpha: isDark ? 0.25 : 0.12),
                                       child: Icon(
-                                        post != null
-                                            ? _getPostNotificationIcon(post)
-                                            : _getNotificationIcon(n),
-                                        color: catColor,
+                                        isActivity
+                                            ? _activityIcon(n)
+                                            : (post != null
+                                                ? _getPostNotificationIcon(post)
+                                                : _getNotificationIcon(n)),
+                                        color: effectiveCatColor,
                                         size: 22,
                                       ),
                                     ),
@@ -760,7 +827,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                 vertical: 2,
                                               ),
                                               decoration: BoxDecoration(
-                                                color: (post.isEvent ? Colors.purple : catColor)
+                                                color: (isActivity
+                                                        ? effectiveCatColor
+                                                        : (post.isEvent ? Colors.purple : catColor))
                                                     .withValues(alpha: isDark ? 0.25 : 0.12),
                                                 borderRadius: BorderRadius.circular(4),
                                               ),
@@ -768,38 +837,60 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
                                                   Icon(
-                                                    _getPostNotificationIcon(post),
+                                                    isActivity
+                                                        ? _activityIcon(n)
+                                                        : _getPostNotificationIcon(post),
                                                     size: 11,
-                                                    color: post.isEvent
-                                                        ? (isDark ? Colors.purple.shade200 : Colors.purple)
-                                                        : catColor,
+                                                    color: isActivity
+                                                        ? effectiveCatColor
+                                                        : (post.isEvent
+                                                            ? (isDark ? Colors.purple.shade200 : Colors.purple)
+                                                            : catColor),
                                                   ),
                                                   const SizedBox(width: 4),
                                                   Text(
-                                                    isSelfLiveNotif
-                                                        ? (post.category == PostCategory.workshop
-                                                            ? 'WORKSHOP LIVE'
-                                                            : post.isEvent
-                                                                ? 'EVENT LIVE'
-                                                                : post.category == PostCategory.gallery
-                                                                    ? 'GALLERY LIVE'
-                                                                    : 'POST LIVE')
-                                                        : (post.isEvent
-                                                            ? 'EVENT'
-                                                            : post.category.displayName.toUpperCase()),
+                                                    isActivity
+                                                        ? _activityBadgeLabel(n)
+                                                        : (isSelfLiveNotif
+                                                            ? (post.category == PostCategory.workshop
+                                                                ? 'WORKSHOP LIVE'
+                                                                : post.isEvent
+                                                                    ? 'EVENT LIVE'
+                                                                    : post.category == PostCategory.gallery
+                                                                        ? 'GALLERY LIVE'
+                                                                        : 'POST LIVE')
+                                                            : (post.isEvent
+                                                                ? 'EVENT'
+                                                                : post.category.displayName.toUpperCase())),
                                                     style: TextStyle(
                                                       fontSize: 9.5,
                                                       fontWeight: FontWeight.w800,
                                                       letterSpacing: 0.5,
-                                                      color: post.isEvent
-                                                          ? (isDark ? Colors.purple.shade200 : Colors.purple)
-                                                          : catColor,
+                                                      color: isActivity
+                                                          ? effectiveCatColor
+                                                          : (post.isEvent
+                                                              ? (isDark ? Colors.purple.shade200 : Colors.purple)
+                                                              : catColor),
                                                     ),
                                                   ),
                                                 ],
                                               ),
                                             ),
-                                            if (isSelfLiveNotif) ...[
+                                            if (isActivity) ...[
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  _truncateWords(post.title, maxWords: 5),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ] else if (isSelfLiveNotif) ...[
                                               const SizedBox(width: 6),
                                               Expanded(
                                                 child: Text(
@@ -838,7 +929,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              post != null
+                                              (post != null && !isActivity)
                                                   ? _truncateWords(post.title)
                                                   : n.title,
                                               style: TextStyle(
@@ -865,7 +956,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           ),
                                         ],
                                       ),
-                                      if (post == null && n.body.isNotEmpty) ...[
+                                      if ((post == null || isActivity) && n.body.isNotEmpty) ...[
                                         const SizedBox(height: 4),
                                         Text(
                                           n.body,

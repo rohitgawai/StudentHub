@@ -209,6 +209,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
     _expiryTimer?.cancel();
     _syncTimer?.cancel();
+    _interactionProfileSyncTimer?.cancel();
     super.dispose();
   }
 
@@ -257,6 +258,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           _posts.add(seed);
         } else {
           _posts[idx] = seed.copyWith(
+            timestamp: _posts[idx].timestamp,
+            repostedAt: _posts[idx].repostedAt,
+            isPinned: _posts[idx].isPinned,
             saveCount: math.max(_posts[idx].saveCount, seed.saveCount),
             likeCount: math.max(_posts[idx].likeCount, seed.likeCount),
             congratulateCount: math.max(_posts[idx].congratulateCount, seed.congratulateCount),
@@ -274,6 +278,8 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           );
         }
       }
+      _posts.sort((a, b) => b.feedTimestamp.compareTo(a.feedTimestamp));
+      _reconcileCurrentUserFromPosts();
       _notifications = restored.notifications
           .where((n) => !n.id.startsWith('notif_save_'))
           .toList();
@@ -639,12 +645,18 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _saveDebounce = Timer(const Duration(milliseconds: 400), _flushLocalSave);
   }
 
+  Future<void>? _activeSaveFuture;
+
   /// Cancels any pending debounce and persists immediately. Exposed so tests
   /// (and lifecycle teardown) can deterministically flush state without
   /// leaving a dangling timer behind.
   Future<void> flushLocalSave() async {
     _saveDebounce?.cancel();
     _saveDebounce = null;
+    if (_activeSaveFuture != null) {
+      await _activeSaveFuture;
+      if (!_saveDirty) return;
+    }
     await _flushLocalSave();
   }
 
@@ -652,18 +664,17 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     if (_saving) return;
     _saveDebounce = null;
     _saving = true;
-    _saveDirty = false;
     try {
-      await _saveLocalState();
-    } finally {
-      _saving = false;
-      if (_saveDirty) {
-        _saveDebounce?.cancel();
-        _saveDebounce = Timer(
-          const Duration(milliseconds: 200),
-          _flushLocalSave,
-        );
+      while (true) {
+        _saveDirty = false;
+        final future = _saveLocalState();
+        _activeSaveFuture = future;
+        await future;
+        if (!_saveDirty) break;
       }
+    } finally {
+      _activeSaveFuture = null;
+      _saving = false;
     }
   }
 
@@ -705,6 +716,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           'roles': currentUser.roles.map((r) => r.name).toList(),
           'savedPostIds': currentUser.savedPostIds,
           'registeredEventIds': currentUser.registeredEventIds,
+          'cancelledEventIds': currentUser.cancelledEventIds,
           'congratulatedPostIds': currentUser.congratulatedPostIds,
           'likedPostIds': currentUser.likedPostIds,
           'isVerified': currentUser.isVerified,
@@ -964,6 +976,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           .whereType<String>()
           .toList(),
       registeredEventIds: ((m['registeredEventIds'] as List?) ?? const [])
+          .whereType<String>()
+          .toList(),
+      cancelledEventIds: ((m['cancelledEventIds'] as List?) ?? const [])
           .whereType<String>()
           .toList(),
       congratulatedPostIds: ((m['congratulatedPostIds'] as List?) ?? const [])
@@ -1744,6 +1759,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       roles: normalizedRoles,
       savedPostIds: ((r['saved_post_ids'] as List?) ?? const []).whereType<String>().toList(),
       registeredEventIds: ((r['registered_event_ids'] as List?) ?? const []).whereType<String>().toList(),
+      cancelledEventIds: ((r['cancelled_event_ids'] as List?) ?? const []).whereType<String>().toList(),
       congratulatedPostIds: ((r['congratulated_post_ids'] as List?) ?? const []).whereType<String>().toList(),
       likedPostIds: ((r['liked_post_ids'] as List?) ?? const []).whereType<String>().toList(),
       isVerified: r['is_verified'] as bool? ?? true,
@@ -1751,6 +1767,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       interests: ((r['interests'] as List?) ?? const []).whereType<String>().toList(),
       activeDeviceId: deviceId,
     );
+
+    final serverHidden =
+        ((r['hidden_post_ids'] as List?) ?? const []).whereType<String>().toList();
+    if (serverHidden.isNotEmpty) {
+      _hiddenPostIds.addAll(serverHidden);
+    }
 
     activeRole = _defaultActiveRoleFor(normalizedRoles);
 
@@ -2143,6 +2165,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           final uid = row['user_id']?.toString() ?? '';
           if (uid.isEmpty) continue;
           final avatar = _sanitizeAvatarUrl(row['avatar_url']?.toString()) ?? '';
+          final serverRoles = ((row['roles'] as List?) ?? const [])
+              .whereType<String>()
+              .map(_roleFromName)
+              .toList();
           final user = UserModel(
             id: uid,
             name: row['name']?.toString() ?? '',
@@ -2152,14 +2178,17 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             year: row['year']?.toString() ?? '',
             mobileNumber: row['mobile_number']?.toString() ?? '',
             avatarUrl: avatar,
-            roles: const [UserRole.student],
+            roles: _normalizeRoles(
+              serverRoles.isEmpty ? const [UserRole.student] : serverRoles,
+            ),
             savedPostIds: const [],
             registeredEventIds: const [],
           );
           if (_knownProfiles[uid] == null ||
               _knownProfiles[uid]!.name != user.name ||
               _knownProfiles[uid]!.mobileNumber != user.mobileNumber ||
-              _knownProfiles[uid]!.avatarUrl != user.avatarUrl) {
+              _knownProfiles[uid]!.avatarUrl != user.avatarUrl ||
+              _knownProfiles[uid]!.roles.length != user.roles.length) {
             _knownProfiles[uid] = user;
             changed = true;
           }
@@ -2681,6 +2710,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
             post.registeredUserIds.length > prevRegCount) {
           _addHostRegistrationCountNotification(post);
         }
+        _reconcileCurrentUserFromPosts(onlyPostId: post.id);
 
         _invalidateDataCaches();
         notifyListeners();
@@ -3010,6 +3040,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       }),
     ]);
     if (_deduplicateNotifications()) changed = true;
+    if (_reconcileCurrentUserFromPosts()) {
+      changed = true;
+      unawaited(_syncUserInteractionListsToProfile());
+    }
     if (extras.any((changedExtra) => changedExtra)) changed = true;
     if (changed) {
       _invalidateDataCaches();
@@ -3332,7 +3366,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     final currentDeviceId = await LocalStoreService.instance.getDeviceId();
     final rows = await client
         .from('profiles')
-        .select('user_id, roles, is_verified, active_device_id, has_password, has_completed_progressive_form, appreciated_by_user_ids, notifications_cleared_at, avatar_url')
+        .select('user_id, roles, is_verified, active_device_id, has_password, has_completed_progressive_form, appreciated_by_user_ids, notifications_cleared_at, avatar_url, cancelled_event_ids, hidden_post_ids')
         .eq('user_id', currentUser.id)
         .limit(1)
         .timeout(const Duration(seconds: 12));
@@ -3438,10 +3472,33 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         serverAvatar != currentUser.avatarUrl &&
         !hasPendingLocalAvatar;
 
+    final serverCancelled = ((row['cancelled_event_ids'] as List?) ?? const [])
+        .whereType<String>()
+        .toSet();
+    final mergedCancelled = {
+      ...currentUser.cancelledEventIds,
+      ...serverCancelled,
+    };
+    final cancelledChanged =
+        mergedCancelled.length != currentUser.cancelledEventIds.toSet().length;
+
+    final serverHidden = ((row['hidden_post_ids'] as List?) ?? const [])
+        .whereType<String>()
+        .toSet();
+    final hiddenChanged = serverHidden.length != _hiddenPostIds.length ||
+        !_hiddenPostIds.containsAll(serverHidden);
+    if (hiddenChanged) {
+      _hiddenPostIds
+        ..clear()
+        ..addAll(serverHidden);
+    }
+
     if (!rolesChanged &&
         serverHasCompleted == currentUser.hasCompletedProgressiveForm &&
         !appreciationChanged &&
-        !avatarChanged) {
+        !avatarChanged &&
+        !cancelledChanged &&
+        !hiddenChanged) {
       return false;
     }
 
@@ -3472,6 +3529,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       avatarUrl: avatarToSet,
       isVerified: row['is_verified'] as bool? ?? currentUser.isVerified,
       hasCompletedProgressiveForm: serverHasCompleted,
+      cancelledEventIds: mergedCancelled.toList(),
       interests: ((row['interests'] as List?) ?? currentUser.interests)
           .whereType<String>()
           .toList(),
@@ -4869,6 +4927,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       _invalidateDataCaches();
       notifyListeners();
       _scheduleLocalSave();
+      _scheduleInteractionProfileSync();
     }
   }
 
@@ -4877,6 +4936,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       _invalidateDataCaches();
       notifyListeners();
       _scheduleLocalSave();
+      _scheduleInteractionProfileSync();
     }
   }
 
@@ -4923,6 +4983,109 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
 
   final Map<String, int> _likeToggleSeq = {};
   final Map<String, int> _saveToggleSeq = {};
+  final Map<String, int> _congratToggleSeq = {};
+  final Map<String, int> _regToggleSeq = {};
+  final Set<String> _inFlightLikePostIds = {};
+  final Set<String> _inFlightSavePostIds = {};
+  final Set<String> _inFlightCongratPostIds = {};
+  final Set<String> _inFlightRegPostIds = {};
+  Timer? _interactionProfileSyncTimer;
+
+  /// Reconciles `currentUser`'s `likedPostIds`, `savedPostIds`,
+  /// `registeredEventIds`, and `congratulatedPostIds` against the
+  /// authoritative per-post user ID lists in `_posts` so state always survives
+  /// app restarts, updates, and multi-device logins.
+  ///
+  /// IDs for posts not currently present in `_posts` are preserved untouched.
+  bool _reconcileCurrentUserFromPosts({String? onlyPostId}) {
+    final uid = currentUser.id.trim();
+    if (uid.isEmpty || _posts.isEmpty) return false;
+
+    final liked = currentUser.likedPostIds.toSet();
+    final saved = currentUser.savedPostIds.toSet();
+    final registered = currentUser.registeredEventIds.toSet();
+    final congratulated = currentUser.congratulatedPostIds.toSet();
+
+    bool changed = false;
+    final targets = onlyPostId != null
+        ? _posts.where((p) => p.id == onlyPostId)
+        : _posts;
+
+    for (final post in targets) {
+      if (!_inFlightLikePostIds.contains(post.id)) {
+        final serverLiked = post.likedUserIds.contains(uid);
+        if (serverLiked && liked.add(post.id)) {
+          changed = true;
+        } else if (!serverLiked && liked.remove(post.id)) {
+          changed = true;
+        }
+      }
+      if (!_inFlightSavePostIds.contains(post.id)) {
+        final serverSaved = post.savedUserIds.contains(uid);
+        if (serverSaved && saved.add(post.id)) {
+          changed = true;
+        } else if (!serverSaved && saved.remove(post.id)) {
+          changed = true;
+        }
+      }
+      if (post.isEvent && !_inFlightRegPostIds.contains(post.id)) {
+        final serverReg = post.registeredUserIds.contains(uid);
+        if (serverReg && registered.add(post.id)) {
+          changed = true;
+        } else if (!serverReg && registered.remove(post.id)) {
+          changed = true;
+        }
+      }
+      if (!_inFlightCongratPostIds.contains(post.id)) {
+        final serverCongrat = post.congratulatedUserIds.contains(uid);
+        if (serverCongrat && congratulated.add(post.id)) {
+          changed = true;
+        } else if (!serverCongrat && congratulated.remove(post.id)) {
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      currentUser = currentUser.copyWith(
+        likedPostIds: liked.toList(),
+        savedPostIds: saved.toList(),
+        registeredEventIds: registered.toList(),
+        congratulatedPostIds: congratulated.toList(),
+      );
+    }
+    return changed;
+  }
+
+  /// Mirrors `currentUser`'s interaction ID lists to `public.profiles` so the
+  /// profile row stays in sync with the authoritative `posts.*_user_ids`
+  /// arrays. Debounced to collapse rapid taps into one update.
+  void _scheduleInteractionProfileSync() {
+    _interactionProfileSyncTimer?.cancel();
+    _interactionProfileSyncTimer = Timer(
+      const Duration(milliseconds: 500),
+      () => unawaited(_syncUserInteractionListsToProfile()),
+    );
+  }
+
+  Future<void> _syncUserInteractionListsToProfile() async {
+    final client = _client;
+    if (client == null || currentUser.id.isEmpty || isLoggedOut) return;
+    try {
+      await client.from('profiles').update({
+        'saved_post_ids': currentUser.savedPostIds.toSet().toList(),
+        'liked_post_ids': currentUser.likedPostIds.toSet().toList(),
+        'registered_event_ids': currentUser.registeredEventIds.toSet().toList(),
+        'cancelled_event_ids': currentUser.cancelledEventIds.toSet().toList(),
+        'congratulated_post_ids':
+            currentUser.congratulatedPostIds.toSet().toList(),
+        'hidden_post_ids': _hiddenPostIds.toList(),
+        'updated_at': DateTime.now().toIso8601String(),
+      }).eq('user_id', currentUser.id);
+    } catch (e) {
+      debugPrint('StudentHub: interaction profile sync failed: $e');
+    }
+  }
 
   void toggleSavePost(String postId) {
     final updatedSaved = List<String>.from(currentUser.savedPostIds);
@@ -4977,6 +5140,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    _scheduleInteractionProfileSync();
     unawaited(flushLocalSave());
   }
 
@@ -4985,6 +5149,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     if (client == null || currentUser.id.isEmpty) return;
     final seq = (_saveToggleSeq[postId] ?? 0) + 1;
     _saveToggleSeq[postId] = seq;
+    _inFlightSavePostIds.add(postId);
     try {
       final res = await client.rpc(
         'toggle_post_save',
@@ -5009,11 +5174,17 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         saveCount: serverCount,
         savedUserIds: serverIds,
       );
+      _inFlightSavePostIds.remove(postId);
+      _reconcileCurrentUserFromPosts(onlyPostId: postId);
       _invalidateDataCaches();
       notifyListeners();
       _scheduleLocalSave();
     } catch (e) {
       debugPrint('StudentHub: _syncPostSave failed: $e');
+    } finally {
+      if (_saveToggleSeq[postId] == seq) {
+        _inFlightSavePostIds.remove(postId);
+      }
     }
   }
 
@@ -5072,11 +5243,103 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     currentUser = currentUser.copyWith(
       congratulatedPostIds: userCongratulated,
     );
-    _persistPost(_posts[index]);
+    unawaited(_syncPostCongratulate(postId, !wasCongratulated));
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    _scheduleInteractionProfileSync();
     unawaited(flushLocalSave());
+  }
+
+  Future<void> _syncPostCongratulate(
+    String postId,
+    bool shouldCongratulate,
+  ) async {
+    final client = _client;
+    if (client == null || currentUser.id.isEmpty) return;
+    final seq = (_congratToggleSeq[postId] ?? 0) + 1;
+    _congratToggleSeq[postId] = seq;
+    _inFlightCongratPostIds.add(postId);
+    try {
+      final res = await client.rpc(
+        'toggle_post_congratulate',
+        params: {
+          'p_post_id': postId,
+          'p_user_id': currentUser.id,
+          'p_congratulated': shouldCongratulate,
+        },
+      );
+      if (_congratToggleSeq[postId] != seq) return;
+      final row = res is List && res.isNotEmpty
+          ? res.first as Map<String, dynamic>
+          : (res is Map<String, dynamic> ? res : null);
+      if (row == null) return;
+      final idx = _posts.indexWhere((p) => p.id == postId);
+      if (idx == -1) return;
+      final serverCount =
+          row['congratulate_count'] as int? ?? _posts[idx].congratulateCount;
+      final serverIds = ((row['congratulated_user_ids'] as List?) ?? const [])
+          .whereType<String>()
+          .toList();
+      _posts[idx] = _posts[idx].copyWith(
+        congratulateCount: serverCount,
+        congratulatedUserIds: serverIds,
+      );
+      _inFlightCongratPostIds.remove(postId);
+      _reconcileCurrentUserFromPosts(onlyPostId: postId);
+      _invalidateDataCaches();
+      notifyListeners();
+      _scheduleLocalSave();
+    } catch (e) {
+      debugPrint('StudentHub: _syncPostCongratulate failed: $e');
+    } finally {
+      if (_congratToggleSeq[postId] == seq) {
+        _inFlightCongratPostIds.remove(postId);
+      }
+    }
+  }
+
+  Future<void> _syncPostRegistration(
+    String postId,
+    bool shouldRegister,
+  ) async {
+    final client = _client;
+    if (client == null || currentUser.id.isEmpty) return;
+    final seq = (_regToggleSeq[postId] ?? 0) + 1;
+    _regToggleSeq[postId] = seq;
+    _inFlightRegPostIds.add(postId);
+    try {
+      final res = await client.rpc(
+        'toggle_post_registration',
+        params: {
+          'p_post_id': postId,
+          'p_user_id': currentUser.id,
+          'p_registered': shouldRegister,
+        },
+      );
+      if (_regToggleSeq[postId] != seq) return;
+      final row = res is List && res.isNotEmpty
+          ? res.first as Map<String, dynamic>
+          : (res is Map<String, dynamic> ? res : null);
+      if (row == null) return;
+      final idx = _posts.indexWhere((p) => p.id == postId);
+      if (idx == -1) return;
+      final serverIds = ((row['registered_user_ids'] as List?) ?? const [])
+          .whereType<String>()
+          .toList();
+      _posts[idx] = _posts[idx].copyWith(registeredUserIds: serverIds);
+      _inFlightRegPostIds.remove(postId);
+      _reconcileCurrentUserFromPosts(onlyPostId: postId);
+      _invalidateDataCaches();
+      notifyListeners();
+      _scheduleLocalSave();
+    } catch (e) {
+      debugPrint('StudentHub: _syncPostRegistration failed: $e');
+    } finally {
+      if (_regToggleSeq[postId] == seq) {
+        _inFlightRegPostIds.remove(postId);
+      }
+    }
   }
 
   void toggleLikePost(String postId) {
@@ -5136,6 +5399,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    _scheduleInteractionProfileSync();
     unawaited(flushLocalSave());
   }
 
@@ -5144,6 +5408,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     if (client == null || currentUser.id.isEmpty) return;
     final seq = (_likeToggleSeq[postId] ?? 0) + 1;
     _likeToggleSeq[postId] = seq;
+    _inFlightLikePostIds.add(postId);
     try {
       final res = await client.rpc(
         'toggle_post_like',
@@ -5168,11 +5433,17 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
         likeCount: serverCount,
         likedUserIds: serverIds,
       );
+      _inFlightLikePostIds.remove(postId);
+      _reconcileCurrentUserFromPosts(onlyPostId: postId);
       _invalidateDataCaches();
       notifyListeners();
       _scheduleLocalSave();
     } catch (e) {
       debugPrint('StudentHub: _syncPostLike failed: $e');
+    } finally {
+      if (_likeToggleSeq[postId] == seq) {
+        _inFlightLikePostIds.remove(postId);
+      }
     }
   }
 
@@ -5297,7 +5568,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Searches known creators and user accounts across the campus directory
-  /// by name, department, employee/student id, email, or role.
+  /// by name, department, year, employee/student id, email, or role.
   List<UserModel> searchUsers(String query) {
     final clean = query.trim().toLowerCase();
     if (clean.isEmpty) return const [];
@@ -5316,7 +5587,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           email: '',
           studentOrEmployeeId: '',
           department: p.department,
-          year: p.targetYear ?? '',
+          year: '',
           mobileNumber: '',
           avatarUrl: p.authorAvatarUrl ?? '',
           roles: [p.authorRole],
@@ -5330,9 +5601,98 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     return pool.values.where((u) {
-      final textToMatch = '${u.name} ${u.department} ${u.studentOrEmployeeId} ${u.email} ${u.roles.map((r) => r.displayName).join(" ")}'.toLowerCase();
+      final trimmedName = u.name.trim();
+      if (trimmedName.isEmpty ||
+          trimmedName.toUpperCase() == '[DELETED USER]') {
+        return false;
+      }
+      final textToMatch =
+          '${u.name} ${u.department} ${u.year} ${u.studentOrEmployeeId} ${u.email} ${u.roles.map((r) => r.displayName).join(" ")}'
+              .toLowerCase();
       return tokens.every((token) => textToMatch.contains(token));
     }).toList();
+  }
+
+  /// Queries Supabase `public.profiles` directly for public directory matches
+  /// across ALL departments, ALL academic years, and ALL roles.
+  Future<List<UserModel>> searchProfilesRemote(String query) async {
+    final client = _client;
+    final clean = query.trim();
+    if (client == null || clean.length < 2) return const [];
+
+    // Strip characters that can break PostgREST `.or()` filter syntax.
+    final safe = clean.replaceAll(RegExp(r'[,()%]'), ' ').trim();
+    if (safe.length < 2) return const [];
+    final pattern = '*$safe*';
+
+    try {
+      final rows = await client
+          .from('profiles')
+          .select(
+            'user_id, name, department, year, student_or_employee_id, avatar_url, roles, is_verified',
+          )
+          .or(
+            'name.ilike.$pattern,department.ilike.$pattern,year.ilike.$pattern,student_or_employee_id.ilike.$pattern',
+          )
+          .neq('name', '[DELETED USER]')
+          .limit(25)
+          .timeout(const Duration(seconds: 8));
+
+      final results = <UserModel>[];
+      for (final row in rows) {
+        final uid = row['user_id']?.toString() ?? '';
+        final name = row['name']?.toString().trim() ?? '';
+        if (uid.isEmpty ||
+            name.isEmpty ||
+            name.toUpperCase() == '[DELETED USER]') {
+          continue;
+        }
+        final avatar = _sanitizeAvatarUrl(row['avatar_url']?.toString()) ?? '';
+        if (avatar.isNotEmpty) {
+          _authorAvatarCache[uid] = avatar;
+        }
+        final serverRoles = ((row['roles'] as List?) ?? const [])
+            .whereType<String>()
+            .map(_roleFromName)
+            .toList();
+        final user = UserModel(
+          id: uid,
+          name: name,
+          email: '',
+          studentOrEmployeeId: row['student_or_employee_id']?.toString() ?? '',
+          department: row['department']?.toString() ?? '',
+          year: row['year']?.toString() ?? '',
+          mobileNumber: '',
+          avatarUrl: avatar,
+          roles: _normalizeRoles(
+            serverRoles.isEmpty ? const [UserRole.student] : serverRoles,
+          ),
+          savedPostIds: const [],
+          registeredEventIds: const [],
+          isVerified: row['is_verified'] as bool? ?? true,
+        );
+        // Preserve any richer local entry (e.g., host mobile number) if present.
+        if (!_knownProfiles.containsKey(uid)) {
+          _knownProfiles[uid] = user;
+        } else {
+          final existing = _knownProfiles[uid]!;
+          _knownProfiles[uid] = existing.copyWith(
+            name: name,
+            department: user.department,
+            year: user.year,
+            studentOrEmployeeId: user.studentOrEmployeeId,
+            avatarUrl: avatar.isNotEmpty ? avatar : existing.avatarUrl,
+            roles: user.roles,
+            isVerified: user.isVerified,
+          );
+        }
+        results.add(_knownProfiles[uid]!);
+      }
+      return results;
+    } catch (e) {
+      debugPrint('StudentHub: searchProfilesRemote failed: $e');
+      return const [];
+    }
   }
 
   void toggleEventRegistration(String postId) {
@@ -5422,7 +5782,9 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       );
 
       // When the last seat gets taken, tell everyone registration closed.
-      if (post.isRegistrationFull) {
+      final uniqueRegCount = regUsers.toSet().length;
+      if (post.maxParticipants != null &&
+          uniqueRegCount >= post.maxParticipants!) {
         _pushBroadcast(
           post,
           type: 'registrations_closed',
@@ -5432,12 +5794,15 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
 
-    _posts[index] = post.copyWith(registeredUserIds: regUsers.toSet().toList());
+    final finalRegUsers = regUsers.toSet().toList();
+    final isNowRegistered = finalRegUsers.contains(currentUser.id);
+    _posts[index] = post.copyWith(registeredUserIds: finalRegUsers);
     currentUser = currentUser.copyWith(registeredEventIds: userRegEvents.toSet().toList());
-    _persistPost(_posts[index]);
+    unawaited(_syncPostRegistration(postId, isNowRegistered));
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    _scheduleInteractionProfileSync();
     unawaited(flushLocalSave());
   }
 
@@ -5461,10 +5826,11 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       registeredEventIds: userRegEvents.toSet().toList(),
       cancelledEventIds: cancelledEvents.toList(),
     );
-    _persistPost(_posts[idx]);
+    unawaited(_syncPostRegistration(postId, false));
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    _scheduleInteractionProfileSync();
     unawaited(flushLocalSave());
   }
 
@@ -5561,7 +5927,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
           id: 'notif_${DateTime.now().microsecondsSinceEpoch}',
           title: 'Registration Confirmed! 🎉',
           body:
-              'You have registered for ${post.title}. Keep an eye on updates.',
+              'You have registered for "${post.title}". Keep an eye on updates.',
           category: NotificationCategory.events,
           timestamp: DateTime.now(),
           relatedPostId: post.id,
@@ -5594,10 +5960,10 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
 
       final idx = _posts.indexWhere((p) => p.id == post.id);
       if (idx != -1) {
-        _posts[idx] = _posts[idx].copyWith(registeredUserIds: regUsers);
-        _persistPost(_posts[idx]);
+        _posts[idx] = _posts[idx].copyWith(registeredUserIds: regUsers.toSet().toList());
+        unawaited(_syncPostRegistration(post.id, true));
       }
-      currentUser = currentUser.copyWith(registeredEventIds: userRegEvents);
+      currentUser = currentUser.copyWith(registeredEventIds: userRegEvents.toSet().toList());
     } else {
       _pushBroadcast(
         post,
@@ -5612,6 +5978,7 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    _scheduleInteractionProfileSync();
     unawaited(_persistFormSubmission(submission));
     unawaited(
       AnalyticsService.instance.logEvent(
@@ -5654,10 +6021,11 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_deleteFormSubmission(postId, currentUser.id));
     _posts[idx] = post.copyWith(registeredUserIds: regUsers);
     currentUser = currentUser.copyWith(registeredEventIds: userRegEvents);
-    _persistPost(_posts[idx]);
+    unawaited(_syncPostRegistration(postId, false));
     _invalidateDataCaches();
     notifyListeners();
     _scheduleLocalSave();
+    _scheduleInteractionProfileSync();
     unawaited(flushLocalSave());
   }
 
@@ -5955,9 +6323,42 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     );
     _posts[idx] = updated;
     notifyListeners();
-    _persistPost(updated);
+    unawaited(_syncPostView(postId));
     _scheduleLocalSave();
     unawaited(flushLocalSave());
+  }
+
+  Future<void> _syncPostView(String postId) async {
+    final client = _client;
+    if (client == null || currentUser.id.isEmpty) return;
+    try {
+      final res = await client.rpc(
+        'record_post_view',
+        params: {
+          'p_post_id': postId,
+          'p_user_id': currentUser.id,
+        },
+      );
+      final row = res is List && res.isNotEmpty
+          ? res.first as Map<String, dynamic>
+          : (res is Map<String, dynamic> ? res : null);
+      if (row == null) return;
+      final idx = _posts.indexWhere((p) => p.id == postId);
+      if (idx == -1) return;
+      final serverCount = row['view_count'] as int? ?? _posts[idx].viewCount;
+      final serverIds = ((row['viewed_user_ids'] as List?) ?? const [])
+          .whereType<String>()
+          .toList();
+      _posts[idx] = _posts[idx].copyWith(
+        viewCount: serverCount,
+        viewedUserIds: serverIds,
+      );
+      _invalidateDataCaches();
+      notifyListeners();
+      _scheduleLocalSave();
+    } catch (e) {
+      debugPrint('StudentHub: _syncPostView failed: $e');
+    }
   }
 
   void updatePost(PostModel updatedPost) {
@@ -6156,6 +6557,11 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     )) {
       return;
     }
+    // Remove any generic count summary card for this event so the host does
+    // not get two separate notifications for the same registration.
+    _notifications.removeWhere(
+      (n) => n.id.startsWith('notif_host_reg_${postId}_'),
+    );
     _notifications.insert(
       0,
       NotificationModel(
@@ -6180,6 +6586,13 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     final notifId = 'notif_host_reg_${post.id}_$count';
     if (_dismissedNotificationIds.contains(notifId) ||
         _notifications.any((n) => n.id == notifId)) {
+      return false;
+    }
+    // If a named registration notification already exists for this event,
+    // skip creating a duplicate generic count notification.
+    if (_notifications.any(
+      (n) => n.relatedPostId == post.id && n.id.endsWith('_${post.id}_reg'),
+    )) {
       return false;
     }
     _notifications.removeWhere(

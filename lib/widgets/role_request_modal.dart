@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/user_model.dart';
 import '../services/mock_data_service.dart';
+import 'app_toast.dart';
 import 'custom_dropdown.dart';
 
 class RoleRequestModal extends StatefulWidget {
@@ -262,11 +263,9 @@ class _RoleRequestModalState extends State<RoleRequestModal> {
                       if (!_formKey.currentState!.validate()) return;
 
                       if (isLimitedAccess && durationDays == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Please select a duration for limited-time access.'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        AppToast.showWarning(
+                          context,
+                          'Please select a duration for limited-time access.',
                         );
                         return;
                       }
@@ -279,12 +278,13 @@ class _RoleRequestModalState extends State<RoleRequestModal> {
                         durationDays: durationDays,
                       );
 
-                      Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('✅ Role request submitted to Admin! Track status in Profile.'),
-                          backgroundColor: Colors.green,
-                        ),
+                      final navigator = Navigator.of(context);
+                      final toastContext = navigator.context;
+                      navigator.pop();
+                      AppToast.showSuccess(
+                        toastContext,
+                        'Role request submitted · Track status in Profile',
+                        duration: const Duration(milliseconds: 2600),
                       );
                     },
                     child: const Text('Submit Application', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),

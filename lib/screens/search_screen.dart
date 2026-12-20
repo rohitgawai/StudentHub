@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +36,10 @@ class _SearchScreenState extends State<SearchScreen> {
   String _query = '';
   List<String> _recentSearches = [];
   String _selectedFilter = 'All';
+  Timer? _searchDebounce;
+  List<UserModel> _remoteUsers = const [];
+  bool _isSearchingUsers = false;
+  int _remoteSearchSeq = 0;
 
   static const List<String> _trendingTopics = [
     'Hackathons',
@@ -56,15 +61,70 @@ class _SearchScreenState extends State<SearchScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.initialQuery.isEmpty) {
         _focusNode.requestFocus();
+      } else {
+        _scheduleRemoteUserSearch(widget.initialQuery);
       }
     });
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _scheduleRemoteUserSearch(String query) {
+    _searchDebounce?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.length < 2) {
+      if (_remoteUsers.isNotEmpty || _isSearchingUsers) {
+        setState(() {
+          _remoteUsers = const [];
+          _isSearchingUsers = false;
+        });
+      }
+      return;
+    }
+    final seq = ++_remoteSearchSeq;
+    setState(() => _isSearchingUsers = true);
+    _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
+      if (!mounted || seq != _remoteSearchSeq) return;
+      final dataService = context.read<MockDataService>();
+      final results = await dataService.searchProfilesRemote(trimmed);
+      if (!mounted || seq != _remoteSearchSeq) return;
+      setState(() {
+        _remoteUsers = results;
+        _isSearchingUsers = false;
+      });
+    });
+  }
+
+  List<UserModel> _mergeUsers(List<UserModel> local, List<UserModel> remote) {
+    if (remote.isEmpty) return local;
+    final byId = <String, UserModel>{};
+    for (final u in local) {
+      byId[u.id] = u;
+    }
+    for (final r in remote) {
+      if (!byId.containsKey(r.id)) {
+        byId[r.id] = r;
+      } else {
+        final existing = byId[r.id]!;
+        byId[r.id] = existing.copyWith(
+          name: r.name.isNotEmpty ? r.name : existing.name,
+          department: r.department.isNotEmpty ? r.department : existing.department,
+          year: r.year.isNotEmpty ? r.year : existing.year,
+          studentOrEmployeeId: r.studentOrEmployeeId.isNotEmpty
+              ? r.studentOrEmployeeId
+              : existing.studentOrEmployeeId,
+          avatarUrl: r.avatarUrl.isNotEmpty ? r.avatarUrl : existing.avatarUrl,
+          roles: r.roles.isNotEmpty ? r.roles : existing.roles,
+        );
+      }
+    }
+    return byId.values.toList();
   }
 
   Future<void> _loadRecentSearches() async {
@@ -161,8 +221,16 @@ class _SearchScreenState extends State<SearchScreen> {
     final dataService = context.watch<MockDataService>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = dataService.config.primaryColor;
-    final matchingPosts = _filterPosts(dataService.posts);
-    final matchingUsers = dataService.searchUsers(_query);
+    final searchablePosts = dataService.posts
+        .where(
+          (p) => !dataService.isPostHidden(p.id) && dataService.matchesYear(p),
+        )
+        .toList(growable: false);
+    final matchingPosts = _filterPosts(searchablePosts);
+    final matchingUsers = _mergeUsers(
+      dataService.searchUsers(_query),
+      _remoteUsers,
+    );
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
@@ -191,6 +259,7 @@ class _SearchScreenState extends State<SearchScreen> {
               setState(() {
                 _query = val;
               });
+              _scheduleRemoteUserSearch(val);
             },
             style: TextStyle(
               fontSize: 14,
@@ -216,6 +285,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         setState(() {
                           _query = '';
                         });
+                        _scheduleRemoteUserSearch('');
                       },
                     )
                   : null,
@@ -556,6 +626,14 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                           textAlign: TextAlign.center,
                         ),
+                        if (_isSearchingUsers && users.isEmpty) ...[
+                          const SizedBox(height: 16),
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -586,13 +664,26 @@ class _SearchScreenState extends State<SearchScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'People & Accounts (${users.length})',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'People & Accounts (${users.length})',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  if (_isSearchingUsers) ...[
+                                    const SizedBox(width: 8),
+                                    const SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(strokeWidth: 1.8),
+                                    ),
+                                  ],
+                                ],
                               ),
                               if (users.length > 3)
                                 TextButton(
@@ -766,6 +857,14 @@ class _SearchScreenState extends State<SearchScreen> {
                               ],
                             );
                           }),
+                        ],
+                        if (_isSearchingUsers && users.isEmpty) ...[
+                          const SizedBox(height: 16),
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                         ],
                       ],
                     ),

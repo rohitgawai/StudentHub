@@ -226,7 +226,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final isDark = theme.brightness == Brightness.dark;
 
     final nonEventPosts = dataService.posts
-        .where((p) => !p.isEvent && dataService.matchesYear(p))
+        .where(
+          (p) =>
+              !dataService.isPostHidden(p.id) &&
+              !p.isEvent &&
+              dataService.matchesYear(p),
+        )
         .toList(growable: false);
 
     final quickTopics = <({String label, String query, IconData icon, Color color})>[
