@@ -40,6 +40,8 @@ class AdminSupabaseService extends ChangeNotifier {
 
   // Persistent set of deleted user IDs to prevent re-appearance
   final Set<String> _deletedUserIds = {};
+  final Map<String, AdminUserModel> _presenceProfileCache = {};
+  final Set<String> _pendingPresenceLookups = {};
 
   RealtimeChannel? _presenceChannel;
   RealtimeChannel? _broadcastChannel;
@@ -100,25 +102,101 @@ class AdminSupabaseService extends ChangeNotifier {
     try {
       final state = _presenceChannel!.presenceState();
       final List<AdminUserModel> active = [];
+      final Set<String> seenIds = {};
+      final List<String> missingIds = [];
 
-      // Each entry is one connected socket; its presences carry the payload
-      // the mobile app tracked (the user profile).
+      // Each entry is one connected socket; new app builds publish only
+      // `user_id` so private profile fields aren't broadcast to other students.
+      // Deduplicate by `user_id` so quick close/reopen overlaps or multiple
+      // tabs never show duplicate cards or inflated online counts.
       for (final entry in state) {
         for (final presence in entry.presences) {
-          final payload = presence.payload;
-          if (payload.containsKey('id') || payload.containsKey('user_id')) {
-            final u = AdminUserModel.fromMap(Map<String, dynamic>.from(payload));
-            if (!_deletedUserIds.contains(u.id) && !u.isDeleted) {
-              active.add(u);
+          final payload = Map<String, dynamic>.from(presence.payload);
+          final rawId = (payload['user_id'] ?? payload['id'])?.toString().trim() ?? '';
+          if (rawId.isEmpty || _deletedUserIds.contains(rawId) || !seenIds.add(rawId)) {
+            continue;
+          }
+
+          final resolved = _findCachedUser(rawId);
+          if (resolved != null) {
+            if (!resolved.isDeleted) {
+              active.add(resolved);
             }
+            continue;
+          }
+
+          final fallback = AdminUserModel.fromMap(payload);
+          if (!fallback.isDeleted) {
+            active.add(fallback);
+          }
+
+          // Only fetch if we don't already have profile details and aren't fetching it.
+          final hasDetails = payload.containsKey('email') && payload.containsKey('name');
+          if (!hasDetails &&
+              !_pendingPresenceLookups.contains(rawId) &&
+              !missingIds.contains(rawId)) {
+            missingIds.add(rawId);
           }
         }
       }
 
       _onlineUsers = active;
       notifyListeners();
+
+      if (missingIds.isNotEmpty) {
+        _fetchMissingPresenceProfiles(missingIds);
+      }
     } catch (e) {
       debugPrint('Sync presence error: $e');
+    }
+  }
+
+  AdminUserModel? _findCachedUser(String userId) {
+    final cached = _presenceProfileCache[userId];
+    if (cached != null) return cached;
+    for (final u in _allUsers) {
+      if (u.id == userId) {
+        _presenceProfileCache[userId] = u;
+        return u;
+      }
+    }
+    for (final u in _admins) {
+      if (u.id == userId) {
+        _presenceProfileCache[userId] = u;
+        return u;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _fetchMissingPresenceProfiles(List<String> userIds) async {
+    _pendingPresenceLookups.addAll(userIds);
+    try {
+      final response = await _client
+          .from('profiles')
+          .select()
+          .inFilter('user_id', userIds)
+          .timeout(const Duration(seconds: 10));
+
+      final rows = response as List<dynamic>;
+      bool updated = false;
+      for (final row in rows) {
+        if (row is Map<String, dynamic>) {
+          final user = AdminUserModel.fromMap(row);
+          if (user.id.isNotEmpty && !_deletedUserIds.contains(user.id)) {
+            _presenceProfileCache[user.id] = user;
+            updated = true;
+          }
+        }
+      }
+
+      if (updated && _presenceChannel != null) {
+        refreshOnlinePresence();
+      }
+    } catch (e) {
+      debugPrint('Fetch missing presence profiles error: $e');
+    } finally {
+      _pendingPresenceLookups.removeAll(userIds);
     }
   }
 
@@ -418,6 +496,7 @@ class AdminSupabaseService extends ChangeNotifier {
 
       _deletedUserIds.add(userId);
       _allUsers.removeWhere((u) => u.id == userId);
+      _presenceProfileCache.remove(userId);
       _onlineUsers.removeWhere((u) => u.id == userId);
       notifyListeners();
       await fetchUsers();
@@ -489,20 +568,48 @@ class AdminSupabaseService extends ChangeNotifier {
   Future<void> fetchReportedContent() async {
     _setLoading(true);
     try {
-      final response = await _client
-          .from('reported_posts')
-          .select()
-          .order('created_at', ascending: false)
-          .timeout(const Duration(seconds: 12));
+      final res = await _callAdminFunction(
+        SupabaseConfig.reportedPostsFunctionUrl,
+        {
+          'action': 'list',
+          'admin_user_id': adminUserId,
+        },
+      );
+      if (res.statusCode != 200) {
+        debugPrint('Fetch reported content rejected: ${res.statusCode} ${res.body}');
+        _reportedPosts = [];
+        return;
+      }
 
-      final List<dynamic> data = response as List<dynamic>;
-      _reportedPosts = data.map((json) => ReportedContentModel.fromMap(json)).toList();
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      final List<dynamic> data = (decoded['reports'] as List?) ?? const [];
+      _reportedPosts = data
+          .whereType<Map>()
+          .map((json) => ReportedContentModel.fromMap(Map<String, dynamic>.from(json)))
+          .toList();
     } catch (e) {
       debugPrint('Fetch reported content error: $e');
       _reportedPosts = [];
     } finally {
       _setLoading(false);
     }
+  }
+
+  Future<bool> _updateReportStatus(String reportId, String status) async {
+    final res = await _callAdminFunction(
+      SupabaseConfig.reportedPostsFunctionUrl,
+      {
+        'action': 'update_status',
+        'admin_user_id': adminUserId,
+        'report_id': reportId,
+        'status': status,
+      },
+    );
+    if (res.statusCode != 200) {
+      debugPrint('Report status update rejected: ${res.statusCode} ${res.body}');
+      return false;
+    }
+    return true;
   }
 
   Future<bool> deletePost(String postId, String reportId) async {
@@ -522,7 +629,7 @@ class AdminSupabaseService extends ChangeNotifier {
         return false;
       }
 
-      await _client.from('reported_posts').update({'status': 'resolved'}).eq('id', reportId);
+      await _updateReportStatus(reportId, 'resolved');
       await fetchReportedContent();
       return true;
     } catch (e) {
@@ -533,7 +640,8 @@ class AdminSupabaseService extends ChangeNotifier {
 
   Future<bool> dismissReport(String reportId) async {
     try {
-      await _client.from('reported_posts').update({'status': 'dismissed'}).eq('id', reportId);
+      final ok = await _updateReportStatus(reportId, 'dismissed');
+      if (!ok) return false;
       await fetchReportedContent();
       return true;
     } catch (e) {
@@ -613,10 +721,7 @@ class AdminSupabaseService extends ChangeNotifier {
         }
       }
 
-      await _client
-          .from('reported_posts')
-          .update({'status': markResolved ? 'resolved' : 'warned'})
-          .eq('id', reportId);
+      await _updateReportStatus(reportId, markResolved ? 'resolved' : 'warned');
       await fetchReportedContent();
       return true;
     } catch (e) {
@@ -785,11 +890,20 @@ class AdminSupabaseService extends ChangeNotifier {
 
       List<Map<String, dynamic>> subsList = [];
       try {
-        final submissionsRes = await _client
-            .from('form_submissions')
-            .select('id, submitted_at, updated_at');
-        subsList =
-            (submissionsRes as List<dynamic>).cast<Map<String, dynamic>>();
+        final submissionsRes = await _callAdminFunction(
+          SupabaseConfig.formSubmissionsFunctionUrl,
+          {
+            'action': 'analytics',
+            'admin_user_id': adminUserId,
+          },
+        );
+        if (submissionsRes.statusCode == 200) {
+          final decoded = jsonDecode(submissionsRes.body) as Map<String, dynamic>;
+          subsList = ((decoded['submissions'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((r) => Map<String, dynamic>.from(r))
+              .toList();
+        }
       } catch (e) {
         debugPrint('fetchAnalytics submissions error: $e');
       }

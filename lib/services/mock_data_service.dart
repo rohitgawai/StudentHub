@@ -1996,17 +1996,36 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Pulls form submissions (form fills + quick registrations) from the
-  /// backend and merges them with device-local rows. This is what lets a host
-  /// on another device see real attendee profile data (name, MIT ID,
-  /// department, year, mobile) instead of synthetic placeholders.
+  /// Pulls form submissions scoped to the current user (their own submissions
+  /// plus submissions for posts they authored) via the `form-submissions` Edge
+  /// Function, and merges them with device-local rows.
   Future<bool> _syncFormSubmissions(SupabaseClient client) async {
-    final rows = await client
-        .from('form_submissions')
-        .select()
-        .order('submitted_at', ascending: false)
-        .limit(500)
+    if (SupabaseConfig.pushSecret.isEmpty || currentUser.id.isEmpty) {
+      return false;
+    }
+    final res = await http
+        .post(
+          Uri.parse(SupabaseConfig.formSubmissionsFunctionUrl),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ${SupabaseConfig.anonKey}',
+            'apikey': SupabaseConfig.anonKey,
+            'X-Push-Secret': SupabaseConfig.pushSecret,
+          },
+          body: jsonEncode({
+            'action': 'list',
+            'user_id': currentUser.id,
+          }),
+        )
         .timeout(const Duration(seconds: 15));
+    if (res.statusCode != 200) {
+      throw Exception('form-submissions list failed: ${res.statusCode}');
+    }
+    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+    final rows = ((decoded['submissions'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((r) => Map<String, dynamic>.from(r))
+        .toList();
     var changed = false;
     final localById = <String, FormSubmission>{
       for (final s in _formSubmissions) s.id: s,
@@ -2749,13 +2768,12 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   RealtimeChannel? _presenceChannel;
-  Timer? _presenceKeepaliveTimer;
 
   /// Real live presence: joins the shared `online-students` channel so the
-  /// admin panel shows exactly who has the app open and logged in right now.
+  /// admin panel shows who has the app open and logged in right now.
   /// Presence entries are tied to this socket and disappear automatically
   /// when it disconnects (app closed / network lost), so no false "online"
-  /// states can accumulate.
+  /// states can accumulate and no periodic re-track timer is needed.
   void _subscribePresence() {
     final client = _client;
     if (client == null || _presenceChannel != null) return;
@@ -2765,11 +2783,6 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
       channel.onPresenceSync((_) {}).subscribe((status, error) async {
         if (status == RealtimeSubscribeStatus.subscribed) {
           await _trackPresence();
-          _presenceKeepaliveTimer?.cancel();
-          _presenceKeepaliveTimer = Timer.periodic(
-            const Duration(seconds: 30),
-            (_) => unawaited(_trackPresence()),
-          );
         }
       });
       _presenceChannel = channel;
@@ -2779,23 +2792,15 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Publishes the current profile as this socket's presence payload, so the
-  /// admin panel sees a live user with real profile data.
+  /// Publishes only the current user's ID as this socket's presence payload.
+  /// The admin panel resolves profile details from the `profiles` table so no
+  /// personal info (email, phone, student ID) is broadcast to other students.
   Future<void> _trackPresence() async {
     final channel = _presenceChannel;
     if (channel == null || isLoggedOut || currentUser.id.isEmpty) return;
     try {
       await channel.track({
         'user_id': currentUser.id,
-        'name': currentUser.name,
-        'email': currentUser.email,
-        'roles': currentUser.roles.map((r) => r.name).toList(),
-        'student_or_employee_id': currentUser.studentOrEmployeeId,
-        'department': currentUser.department,
-        'year': currentUser.year,
-        'mobile_number': currentUser.mobileNumber,
-        'avatar_url': currentUser.avatarUrl,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
     } catch (e) {
       debugPrint('StudentHub: presence track failed: $e');
@@ -2803,8 +2808,6 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _untrackPresence() {
-    _presenceKeepaliveTimer?.cancel();
-    _presenceKeepaliveTimer = null;
     try {
       _presenceChannel?.untrack();
     } catch (_) {}
@@ -4887,19 +4890,31 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
               ? '${post.title}\n\n${post.description}'
               : post.title)
           : post.description;
-      await client.from('reported_posts').insert({
-        'id': id,
-        'post_id': post.id,
-        'post_content': content,
-        'author_name': post.authorName,
-        'author_id': post.authorId,
-        'reporter_name': currentUser.name,
-        'reporter_id': currentUser.id,
-        'reason': reason,
-        'status': 'pending',
-        'created_at': DateTime.now().toUtc().toIso8601String(),
-      });
-      return true;
+      if (SupabaseConfig.pushSecret.isEmpty) return false;
+      final res = await http
+          .post(
+            Uri.parse(SupabaseConfig.reportedPostsFunctionUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${SupabaseConfig.anonKey}',
+              'apikey': SupabaseConfig.anonKey,
+              'X-Push-Secret': SupabaseConfig.pushSecret,
+            },
+            body: jsonEncode({
+              'action': 'submit',
+              'id': id,
+              'post_id': post.id,
+              'post_content': content,
+              'author_name': post.authorName,
+              'author_id': post.authorId,
+              'reporter_name': currentUser.name,
+              'reporter_id': currentUser.id,
+              'reason': reason,
+              'created_at': DateTime.now().toUtc().toIso8601String(),
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+      return res.statusCode == 200;
     } catch (e) {
       debugPrint('StudentHub: reportPost failed: $e');
       return false;
@@ -5786,20 +5801,36 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _persistFormSubmission(FormSubmission s) async {
     final client = _client;
     if (client == null) return;
+    if (SupabaseConfig.pushSecret.isEmpty) return;
     try {
-      await client.from('form_submissions').upsert({
-        'id': s.id.isEmpty ? 'sub_${s.postId}_${s.userId}' : s.id,
-        'post_id': s.postId,
-        'form_id': s.formId ?? '',
-        'user_id': s.userId,
-        'name': s.name,
-        'student_or_employee_id': s.studentOrEmployeeId,
-        'department': s.department,
-        'year': s.year,
-        'mobile_number': s.mobileNumber,
-        'answers': s.answers,
-        'submitted_at': s.submittedAt.toIso8601String(),
-      }, onConflict: 'id');
+      final res = await http
+          .post(
+            Uri.parse(SupabaseConfig.formSubmissionsFunctionUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${SupabaseConfig.anonKey}',
+              'apikey': SupabaseConfig.anonKey,
+              'X-Push-Secret': SupabaseConfig.pushSecret,
+            },
+            body: jsonEncode({
+              'action': 'upsert',
+              'id': s.id.isEmpty ? 'sub_${s.postId}_${s.userId}' : s.id,
+              'post_id': s.postId,
+              'form_id': s.formId ?? '',
+              'user_id': s.userId,
+              'name': s.name,
+              'student_or_employee_id': s.studentOrEmployeeId,
+              'department': s.department,
+              'year': s.year,
+              'mobile_number': s.mobileNumber,
+              'answers': s.answers,
+              'submitted_at': s.submittedAt.toIso8601String(),
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) {
+        debugPrint('StudentHub: submission ${s.id} rejected: ${res.statusCode}');
+      }
     } catch (e) {
       debugPrint('StudentHub: submission ${s.id} not persisted: $e');
     }
@@ -5808,13 +5839,24 @@ class MockDataService extends ChangeNotifier with WidgetsBindingObserver {
   /// Removes a form submission row from backend (e.g., when a student unregisters).
   Future<void> _deleteFormSubmission(String postId, String userId) async {
     final client = _client;
-    if (client == null) return;
+    if (client == null || SupabaseConfig.pushSecret.isEmpty) return;
     try {
-      await client
-          .from('form_submissions')
-          .delete()
-          .eq('post_id', postId)
-          .eq('user_id', userId);
+      await http
+          .post(
+            Uri.parse(SupabaseConfig.formSubmissionsFunctionUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${SupabaseConfig.anonKey}',
+              'apikey': SupabaseConfig.anonKey,
+              'X-Push-Secret': SupabaseConfig.pushSecret,
+            },
+            body: jsonEncode({
+              'action': 'delete',
+              'post_id': postId,
+              'user_id': userId,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
     } catch (e) {
       debugPrint('StudentHub: submission deletion failed: $e');
     }

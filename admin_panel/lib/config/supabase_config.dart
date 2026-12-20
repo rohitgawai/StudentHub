@@ -58,6 +58,20 @@ class SupabaseConfig {
         'https://pdcfjkqermynsmezsyyt.supabase.co/functions/v1/account-credentials',
   );
 
+  /// Server-side reported posts listing & moderation status updates.
+  static const String reportedPostsFunctionUrl = String.fromEnvironment(
+    'REPORTED_POSTS_FUNCTION_URL',
+    defaultValue:
+        'https://pdcfjkqermynsmezsyyt.supabase.co/functions/v1/reported-posts',
+  );
+
+  /// Server-side form submissions access (analytics counts/timestamps).
+  static const String formSubmissionsFunctionUrl = String.fromEnvironment(
+    'FORM_SUBMISSIONS_FUNCTION_URL',
+    defaultValue:
+        'https://pdcfjkqermynsmezsyyt.supabase.co/functions/v1/form-submissions',
+  );
+
   /// Shared secret gate for edge functions. No default value on purpose —
   /// inject at build time with --dart-define=PUSH_SECRET=... so it never
   /// ships in source. Builds without it degrade (push features skipped).

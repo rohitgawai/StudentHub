@@ -51,6 +51,21 @@ class SupabaseConfig {
         'https://pdcfjkqermynsmezsyyt.supabase.co/functions/v1/account-credentials',
   );
 
+  /// Server-side reported posts submission & moderation.
+  static const String reportedPostsFunctionUrl = String.fromEnvironment(
+    'REPORTED_POSTS_FUNCTION_URL',
+    defaultValue:
+        'https://pdcfjkqermynsmezsyyt.supabase.co/functions/v1/reported-posts',
+  );
+
+  /// Server-side form submissions storage & scoped reads (own submissions +
+  /// submissions for posts authored by the caller).
+  static const String formSubmissionsFunctionUrl = String.fromEnvironment(
+    'FORM_SUBMISSIONS_FUNCTION_URL',
+    defaultValue:
+        'https://pdcfjkqermynsmezsyyt.supabase.co/functions/v1/form-submissions',
+  );
+
   /// Shared secret gate for the send-push function. Must equal the
   /// `PUSH_SECRET` secret set on the deployed Edge Function:
   ///   supabase secrets set PUSH_SECRET=...
