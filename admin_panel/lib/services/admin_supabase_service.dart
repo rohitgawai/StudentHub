@@ -836,8 +836,7 @@ class AdminSupabaseService extends ChangeNotifier {
       int submissionsLast7Days = 0;
       final sevenDaysAgo = now.subtract(const Duration(days: 7));
       for (final s in subsList) {
-        final createdRaw =
-            (s['submitted_at'] ?? s['updated_at'])?.toString();
+        final createdRaw = s['submitted_at']?.toString();
         final createdAt = createdRaw != null ? DateTime.tryParse(createdRaw)?.toLocal() : null;
         if (createdAt != null) {
           submissionTimestamps.add(createdAt);

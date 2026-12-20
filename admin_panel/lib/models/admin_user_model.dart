@@ -69,7 +69,7 @@ class AdminUserModel {
     final bool deleted = rolesList.contains('deleted') || primaryRole == 'deleted' || map['is_deleted'] == true;
 
     final updatedAt = map['updated_at'] != null ? DateTime.tryParse(map['updated_at'].toString()) : null;
-    final createdAt = map['created_at'] != null ? DateTime.tryParse(map['created_at'].toString()) : updatedAt;
+    final createdAt = map['created_at'] != null ? DateTime.tryParse(map['created_at'].toString()) : null;
 
     return AdminUserModel(
       id: map['user_id']?.toString() ?? map['id']?.toString() ?? '',
